@@ -5,9 +5,9 @@
  * - Yelp (web scraping)
  * - Facebook (page search)
  *
- * Summarises reviews using Claude API.
+ * Summarises reviews using DeepSeek API.
  */
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import * as cheerio from 'cheerio';
 import { createLogger } from '../utils/logger.js';
 import { safeFetch } from '../utils/fetch.js';
@@ -18,7 +18,7 @@ import type { RawFacility, ReviewSummary } from '../types/facility.js';
 const log = createLogger('review-mining');
 
 const webLimiter = new RateLimiter(1, 0.25, 'yelp');
-const claudeLimiter = new RateLimiter(1, 0.5, 'claude-review');
+const aiLimiter = new RateLimiter(1, 0.5, 'deepseek-review');
 
 // ----- Google Review Summarisation -----
 
@@ -35,25 +35,25 @@ Reviews:
 `;
 
 async function summariseGoogleReviews(
-  claude: Anthropic,
+  client: OpenAI,
   reviews: { text: string; rating: number; author: string }[],
   facilityName: string,
 ): Promise<ReviewSummary | null> {
   if (!reviews.length) return null;
 
-  await claudeLimiter.acquire();
+  await aiLimiter.acquire();
   try {
     const reviewText = reviews
       .map((r) => `[${r.rating}/5 by ${r.author}]: ${r.text}`)
       .join('\n\n');
 
-    const response = await claude.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+    const response = await client.chat.completions.create({
+      model: 'deepseek-chat',
       max_tokens: 512,
       messages: [{ role: 'user', content: REVIEW_SUMMARY_PROMPT + reviewText }],
     });
 
-    const text = response.content[0]?.type === 'text' ? response.content[0].text : '';
+    const text = response.choices[0]?.message?.content?.trim() || '';
     const jsonStr = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     const data = JSON.parse(jsonStr);
 
@@ -64,7 +64,7 @@ async function summariseGoogleReviews(
       culturalMentions: data.cultural_mentions || [],
     };
   } catch (err) {
-    log.error(`Review summary failed for ${facilityName}: ${err}`);
+    log.error(`DeepSeek review summary failed for ${facilityName}: ${err}`);
     return null;
   }
 }
@@ -212,25 +212,27 @@ export async function mineReviews(input: ReviewMiningInput): Promise<ReviewMinin
   const errors: string[] = [];
   const reviewSummaries = new Map<string, ReviewSummary>();
 
-  const claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || '' });
-  const hasClaudeKey = !!process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  const baseURL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+  const hasAiKey = !!apiKey;
+  const ai = hasAiKey ? new OpenAI({ apiKey, baseURL }) : null;
 
   // 1. Summarise Google reviews (from raw data captured in google-maps scraper)
-  if (hasClaudeKey) {
-    log.info('Summarising Google reviews with Claude...');
+  if (ai) {
+    log.info('Summarising Google reviews with DeepSeek...');
     for (const facility of input.facilities) {
       const reviews = (facility.rawData as any)?.reviews;
       if (!reviews || !Array.isArray(reviews) || reviews.length === 0) continue;
 
       const key = facility.googlePlaceId || facility.name;
-      const summary = await summariseGoogleReviews(claude, reviews, facility.name);
+      const summary = await summariseGoogleReviews(ai, reviews, facility.name);
       if (summary) {
         reviewSummaries.set(key, summary);
       }
     }
     log.success(`Summarised reviews for ${reviewSummaries.size} facilities`);
   } else {
-    log.warn('ANTHROPIC_API_KEY not set — skipping review summarisation');
+    log.warn('DEEPSEEK_API_KEY not set — skipping review summarisation');
   }
 
   // 2. Yelp scraping

@@ -3,9 +3,9 @@
  *
  * For every facility with a known website URL:
  * - Scrape homepage and key pages
- * - Use Claude API to extract structured data
+ * - Use DeepSeek API to extract structured data
  */
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import * as cheerio from 'cheerio';
 import { createLogger } from '../utils/logger.js';
 import { safeFetch } from '../utils/fetch.js';
@@ -15,9 +15,9 @@ import type { RawFacility, WebsiteExtraction } from '../types/facility.js';
 
 const log = createLogger('website-scraper');
 
-// Be respectful: 1 request per 3 seconds for websites, slower for Claude API
+// Be respectful: 1 request per 3 seconds for websites, slower for AI API
 const webLimiter = new RateLimiter(1, 0.33, 'web');
-const claudeLimiter = new RateLimiter(1, 0.5, 'claude-api');
+const aiLimiter = new RateLimiter(1, 0.5, 'deepseek-api');
 
 const EXTRACTION_PROMPT = `Extract the following from this senior care facility website content. Return ONLY valid JSON, no markdown.
 
@@ -37,10 +37,11 @@ const EXTRACTION_PROMPT = `Extract the following from this senior care facility 
 Website content:
 `;
 
-function getClaudeClient(): Anthropic | null {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return null;
-  return new Anthropic({ apiKey: key });
+function getAiClient(): OpenAI | null {
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  const baseURL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+  if (!apiKey) return null;
+  return new OpenAI({ apiKey, baseURL });
 }
 
 /**
@@ -48,19 +49,16 @@ function getClaudeClient(): Anthropic | null {
  */
 function htmlToText(html: string): string {
   const $ = cheerio.load(html);
-  // Remove scripts, styles, nav, footer
   $('script, style, nav, footer, header, .nav, .footer, .header, .menu, .cookie').remove();
 
-  // Get text from main content areas
   const mainContent = $('main, article, .content, .main, #content, #main').text();
   const bodyText = mainContent || $('body').text();
 
-  // Clean up whitespace
   return bodyText
     .replace(/\s+/g, ' ')
     .replace(/\n\s*\n/g, '\n')
     .trim()
-    .slice(0, 8000); // Keep within token limits
+    .slice(0, 8000);
 }
 
 /**
@@ -99,22 +97,22 @@ function findKeyPages(html: string, baseUrl: string): string[] {
     }
   });
 
-  return pages.slice(0, 5); // Max 5 sub-pages
+  return pages.slice(0, 5);
 }
 
 /**
- * Extract data from a website using Claude.
+ * Extract data from a website using DeepSeek.
  */
-async function extractWithClaude(
-  client: Anthropic,
+async function extractWithAi(
+  client: OpenAI,
   websiteText: string,
   facilityName: string,
 ): Promise<WebsiteExtraction | null> {
-  await claudeLimiter.acquire();
+  await aiLimiter.acquire();
 
   try {
-    const response = await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+    const response = await client.chat.completions.create({
+      model: 'deepseek-chat',
       max_tokens: 1024,
       messages: [
         {
@@ -124,7 +122,7 @@ async function extractWithClaude(
       ],
     });
 
-    const text = response.content[0]?.type === 'text' ? response.content[0].text : '';
+    const text = response.choices[0]?.message?.content?.trim() || '';
 
     // Parse JSON from response (handle potential markdown wrapping)
     const jsonStr = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
@@ -145,7 +143,7 @@ async function extractWithClaude(
       admissionRequirements: data.admission_requirements || undefined,
     };
   } catch (err) {
-    log.error(`Claude extraction failed for ${facilityName}: ${err}`);
+    log.error(`DeepSeek extraction failed for ${facilityName}: ${err}`);
     return null;
   }
 }
@@ -165,13 +163,12 @@ export async function scrapeWebsites(input: WebsiteScraperInput): Promise<Websit
   const errors: string[] = [];
   const extractions = new Map<string, WebsiteExtraction>();
 
-  const claude = getClaudeClient();
-  if (!claude) {
-    log.warn('ANTHROPIC_API_KEY not set — skipping website extraction with Claude');
-    return { extractions, errors: ['Anthropic API key not configured'], duration: 0 };
+  const ai = getAiClient();
+  if (!ai) {
+    log.warn('DEEPSEEK_API_KEY not set — skipping website extraction');
+    return { extractions, errors: ['DeepSeek API key not configured'], duration: 0 };
   }
 
-  // Get facilities with websites
   const withWebsites = input.facilities.filter((f) => f.website);
   log.info(`Scraping ${withWebsites.length} facility websites...`);
 
@@ -198,7 +195,6 @@ export async function scrapeWebsites(input: WebsiteScraperInput): Promise<Websit
       const html = await safeFetch(facility.website!, { timeout: 15_000, retries: 1 });
       let combinedText = htmlToText(html);
 
-      // Find and scrape key sub-pages
       const subPages = findKeyPages(html, facility.website!);
       for (const pageUrl of subPages.slice(0, 3)) {
         await webLimiter.acquire();
@@ -210,11 +206,9 @@ export async function scrapeWebsites(input: WebsiteScraperInput): Promise<Websit
         }
       }
 
-      // Trim to avoid token limits
       combinedText = combinedText.slice(0, 12000);
 
-      // Extract with Claude
-      const extraction = await extractWithClaude(claude, combinedText, facility.name);
+      const extraction = await extractWithAi(ai, combinedText, facility.name);
       if (extraction) {
         extractions.set(key, extraction);
         log.success(`Extracted data for ${facility.name}`);
@@ -226,7 +220,6 @@ export async function scrapeWebsites(input: WebsiteScraperInput): Promise<Websit
     }
   }
 
-  // Save extractions
   const extractionObj: Record<string, WebsiteExtraction> = {};
   for (const [key, val] of extractions) {
     extractionObj[key] = val;
@@ -242,7 +235,7 @@ export async function scrapeWebsites(input: WebsiteScraperInput): Promise<Websit
 // Standalone execution
 if (process.argv[1]?.endsWith('website-scraper.ts')) {
   import('dotenv').then((d) => d.config());
-  const testFacilities: RawFacility[] = []; // Would load from previous step
+  const testFacilities: RawFacility[] = [];
   scrapeWebsites({ facilities: testFacilities })
     .then((r) => {
       console.log(`\nDone: ${r.extractions.size} extractions, ${r.errors.length} errors`);
