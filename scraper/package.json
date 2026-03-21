@@ -1,0 +1,37 @@
+{
+  "name": "seniorcarefinderbc-scraper",
+  "version": "1.0.0",
+  "description": "Multi-source AI scraper pipeline for Greater Vancouver senior care facilities",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "scrape": "npx tsx src/index.ts",
+    "scrape:bcgov": "npx tsx src/scrapers/bc-gov.ts",
+    "scrape:google": "npx tsx src/scrapers/google-maps.ts",
+    "scrape:websites": "npx tsx src/scrapers/website-scraper.ts",
+    "scrape:reviews": "npx tsx src/scrapers/review-mining.ts",
+    "scrape:chinese": "npx tsx src/scrapers/chinese-platforms.ts",
+    "scrape:regulatory": "npx tsx src/scrapers/regulatory.ts",
+    "scrape:linkedin": "npx tsx src/scrapers/linkedin.ts",
+    "merge": "npx tsx src/merge.ts",
+    "report": "npx tsx src/report.ts",
+    "db:push": "npx prisma db push",
+    "db:generate": "npx prisma generate"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "@googlemaps/google-maps-services-js": "^3.4.0",
+    "@prisma/client": "^6.5.0",
+    "cheerio": "^1.0.0",
+    "dotenv": "^16.4.7",
+    "node-fetch": "^3.3.2",
+    "string-similarity": "^4.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/string-similarity": "^4.0.2",
+    "prisma": "^6.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ServiceType {
+  ASSISTED_LIVING
+  LONG_TERM_CARE
+  INDEPENDENT_LIVING
+  MEMORY_CARE
+  ADULT_DAY_PROGRAM
+}
+
+enum ComplianceStatus {
+  COMPLIANT
+  NON_COMPLIANT
+  UNDER_REVIEW
+  UNKNOWN
+}
+
+model Facility {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  city      String?
+  region    String?
+  province  String   @default("BC")
+  postalCode String? @map("postal_code")
+  latitude  Float?
+  longitude Float?
+  phone     String?
+  email     String?
+  website   String?
+
+  // Official licensing
+  licenceNumber String?  @map("licence_number")
+  licenceStatus String?  @map("licence_status")
+  serviceType   ServiceType? @map("service_type")
+  bedCount      Int?     @map("bed_count")
+
+  // Google Maps
+  googlePlaceId      String?  @unique @map("google_place_id")
+  googleMapsUrl      String?  @map("google_maps_url")
+  googleRating       Float?   @map("google_rating")
+  googleReviewCount  Int?     @map("google_review_count")
+  googleReviewSummary Json?   @map("google_review_summary")
+  googlePhotos       Json?    @map("google_photos")
+  openingHours       Json?    @map("opening_hours")
+
+  // Chinese community signals
+  chineseServices        Boolean @default(false) @map("chinese_services")
+  mandarinSpeaking       Boolean @default(false) @map("mandarin_speaking")
+  cantoneseSpeaking      Boolean @default(false) @map("cantonese_speaking")
+  chineseMeals           Boolean @default(false) @map("chinese_meals")
+  xiaohongshuRecommended Boolean @default(false) @map("xiaohongshu_recommended")
+  xiaohongshuSentiment   String? @map("xiaohongshu_sentiment")
+
+  // Pricing
+  priceRangeMin Float?  @map("price_range_min")
+  priceRangeMax Float?  @map("price_range_max")
+  priceCurrency String  @default("CAD") @map("price_currency")
+
+  // Trust signals
+  lastInspectionDate DateTime? @map("last_inspection_date")
+  violationCount     Int       @default(0) @map("violation_count")
+  complaintCount     Int       @default(0) @map("complaint_count")
+  complianceStatus   ComplianceStatus @default(UNKNOWN) @map("compliance_status")
+
+  // Activity signals
+  facebookFollowers Int?      @map("facebook_followers")
+  lastActiveDate    DateTime? @map("last_active_date")
+  responseRate      String?   @map("response_rate")
+
+  // Staff signals
+  linkedinEmployeeCount Int?     @map("linkedin_employee_count")
+  hasOpenPositions      Boolean  @default(false) @map("has_open_positions")
+
+  // Website extracted
+  servicesOffered    Json?   @map("services_offered")
+  staffQualifications String? @map("staff_qualifications")
+  admissionRequirements String? @map("admission_requirements")
+  waitlistInfo       String?  @map("waitlist_info")
+  uniqueSellingPoints Json?   @map("unique_selling_points")
+
+  // Yelp
+  yelpRating      Float?  @map("yelp_rating")
+  yelpReviewCount Int?    @map("yelp_review_count")
+  yelpPriceRange  String? @map("yelp_price_range")
+
+  // Meta
+  source            String   @default("unknown")
+  completenessScore Int      @default(0) @map("completeness_score")
+  rawData           Json?    @map("raw_data")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  contactLogs AIContactLog[]
+  reviews     FacilityReview[]
+
+  @@map("facilities")
+}
+
+model FamilyRequest {
+  id            String   @id @default(cuid())
+  region        String?
+  serviceType   ServiceType? @map("service_type")
+  budgetMin     Float?   @map("budget_min")
+  budgetMax     Float?   @map("budget_max")
+  languageNeeded String? @map("language_needed")
+  specialNeeds  String?  @map("special_needs")
+  urgency       String?
+  contactEmail  String?  @map("contact_email")
+  contactPhone  String?  @map("contact_phone")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("family_requests")
+}
+
+model AIContactLog {
+  id               String   @id @default(cuid())
+  facilityId       String   @map("facility_id")
+  contactType      String   @map("contact_type")
+  messageSent      String?  @map("message_sent")
+  responseReceived String?  @map("response_received")
+  responseDate     DateTime? @map("response_date")
+  status           String   @default("pending")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  facility Facility @relation(fields: [facilityId], references: [id])
+
+  @@map("ai_contact_logs")
+}
+
+model FacilityReview {
+  id         String   @id @default(cuid())
+  facilityId String   @map("facility_id")
+  source     String   // google, yelp, xiaohongshu, facebook
+  author     String?
+  rating     Float?
+  text       String?
+  date       DateTime?
+  sentiment  String?  // positive, neutral, negative
+  language   String?
+  rawData    Json?    @map("raw_data")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  facility Facility @relation(fields: [facilityId], references: [id])
+
+  @@map("facility_reviews")
+}
+
+model ScrapeRun {
+  id        String   @id @default(cuid())
+  source    String
+  status    String   @default("running")
+  total     Int      @default(0)
+  success   Int      @default(0)
+  failed    Int      @default(0)
+  errors    Json?
+  startedAt DateTime @default(now()) @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+
+  @@map("scrape_runs")
+}

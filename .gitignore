@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+*.log
+scraper/output/*.json
+!scraper/output/.gitkeep
+.DS_Store
