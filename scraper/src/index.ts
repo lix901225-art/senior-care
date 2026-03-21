@@ -165,8 +165,10 @@ async function main() {
 
   // Save report to file
   const { writeFile } = await import('node:fs/promises');
-  const { join } = await import('node:path');
-  const reportPath = join(import.meta.dirname, '../output/report.txt');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const __dirname = dirname(fileURLToPath(import.meta.url));
+  const reportPath = join(__dirname, '../output/report.txt');
   await writeFile(reportPath, report, 'utf-8');
   log.success(`Report saved to ${reportPath}`);
 

@@ -1,10 +1,12 @@
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger } from './logger.js';
 
 const log = createLogger('file-store');
 
-const OUTPUT_DIR = join(import.meta.dirname, '../../output');
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const OUTPUT_DIR = join(__dirname, '../../output');
 
 /**
  * Save raw JSON backup before DB insert.

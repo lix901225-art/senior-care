@@ -1,0 +1,32 @@
+SENIOR CARE FINDER BC - SCRAPER REPORT
+=======================================
+Generated: 2026-03-21T07:19:37.581Z
+
+Total facilities found: 0
+
+By source:
+  - BC Gov only: 0
+  - Google Maps only: 0
+  - Both sources: 0
+  - All sources combined: 0
+
+By region:
+  (no region data)
+
+By service type:
+  (no service type data)
+
+Key signals:
+  - With Chinese services confirmed: 0
+  - With Mandarin/Cantonese staff: 0
+  - With Chinese meals: 0
+  - With valid email (AI can contact): 0
+  - Mentioned on 小红书: 0
+  - With inspection violations: 0
+  - Completeness score >80: 0
+
+Top 10 most complete facility records:
+  (none)
+
+Facilities needing manual verification (0):
+  (none)
