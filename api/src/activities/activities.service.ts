@@ -31,6 +31,7 @@ export class ActivitiesService {
       language,
       category,
       date,
+      dateEnd,
       isFree,
       region,
       page = 1,
@@ -61,19 +62,62 @@ export class ActivitiesService {
       where.venue = { region };
     }
 
+    // Bounding box pre-filter: reduces rows fetched from DB before in-memory Haversine sort
+    // 1° lat ≈ 111 km; 1° lng ≈ 111*cos(lat) km
+    if (lat !== undefined && lng !== undefined && !region) {
+      const latDelta = radius / 111;
+      const lngDelta = radius / (111 * Math.cos((lat * Math.PI) / 180));
+      where.OR = [
+        {
+          venue: {
+            latitude: { gte: lat - latDelta, lte: lat + latDelta },
+            longitude: { gte: lng - lngDelta, lte: lng + lngDelta },
+          },
+        },
+        // Always include user-created activities with custom coordinates
+        {
+          customLatitude: { gte: lat - latDelta, lte: lat + latDelta },
+          customLongitude: { gte: lng - lngDelta, lte: lng + lngDelta },
+        },
+      ];
+    }
+
     if (date || search) {
       const andConditions: any[] = [];
 
       if (date) {
-        // Compute UTC bounds for the full Vancouver calendar day
-        const { startUTC, endUTC, dayOfWeek } = getVancouverDayBounds(date);
+        if (dateEnd) {
+          // Date range (e.g. "This Week"): include non-recurring activities within the range
+          // plus any recurring activities that fall on any day of the week in the range
+          const { startUTC } = getVancouverDayBounds(date);
+          const { endUTC } = getVancouverDayBounds(dateEnd);
 
-        andConditions.push({
-          OR: [
-            { startTime: { gte: startUTC, lte: endUTC } },
-            { isRecurring: true, recurringDays: { has: dayOfWeek } },
-          ],
-        });
+          // Collect all weekdays spanned by the range for recurring activities
+          const recurringDayConditions: string[] = [];
+          const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+          const start = new Date(date);
+          const end = new Date(dateEnd);
+          for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+            recurringDayConditions.push(dayNames[d.getDay()]);
+          }
+          const uniqueDays = [...new Set(recurringDayConditions)];
+
+          andConditions.push({
+            OR: [
+              { startTime: { gte: startUTC, lte: endUTC } },
+              { isRecurring: true, recurringDays: { hasSome: uniqueDays } },
+            ],
+          });
+        } else {
+          // Single day
+          const { startUTC, endUTC, dayOfWeek } = getVancouverDayBounds(date);
+          andConditions.push({
+            OR: [
+              { startTime: { gte: startUTC, lte: endUTC } },
+              { isRecurring: true, recurringDays: { has: dayOfWeek } },
+            ],
+          });
+        }
       }
 
       if (search) {

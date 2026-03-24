@@ -8,7 +8,7 @@ import {
   getActivity, getTransit, reportActivity, joinActivity,
   registerActivity, unregisterActivity, getRegistrations,
   getComments, addComment, submitFeedback, checkinActivity,
-  getUserProfile, followUser, unfollowUser,
+  followUser, unfollowUser,
 } from '../lib/api';
 import { getLocalizedTitle, getLocalizedDescription } from '../lib/getLocalizedField';
 import { isFavorite, toggleFavorite, addRecentActivity } from '../lib/favorites';
@@ -42,7 +42,7 @@ function getFreshnessInfo(lastVerifiedAt: string): { hours: number; days: number
 // ── Registration section ─────────────────────────────────────────────────────
 function RegistrationSection({
   activityId,
-  user,
+  user: _user,
   activity,
   isZh,
 }: {
@@ -322,7 +322,7 @@ function CommentsSection({
 // ── Feedback section ─────────────────────────────────────────────────────────
 function FeedbackSection({
   activityId,
-  user,
+  user: _user,
   isZh,
 }: {
   activityId: string;
@@ -401,7 +401,7 @@ function FeedbackSection({
 function CreatorSection({
   activity,
   user,
-  isZh,
+  isZh: _isZh,
 }: {
   activity: Activity;
   user: User;
@@ -473,7 +473,7 @@ function CreatorSection({
 // ── Check-in section (for after activity) ───────────────────────────────────
 function CheckinSection({
   activityId,
-  user,
+  user: _user,
   isZh,
 }: {
   activityId: string;

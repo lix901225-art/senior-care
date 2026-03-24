@@ -32,7 +32,7 @@ interface ActivityCardProps {
 export default function ActivityCard({ activity }: ActivityCardProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language === 'zh' || i18n.language === 'yue';
   const [showActions, setShowActions] = useState(false);
   const [isFav, setIsFav] = useState(() => isFavorite(activity.id));
   const longPressRef = useRef<ReturnType<typeof setTimeout>>(undefined);

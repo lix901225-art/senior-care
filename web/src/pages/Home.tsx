@@ -5,6 +5,12 @@ import type { User, Activity, Weather, CheckinResult } from '../types';
 import { getMyStats, getWeather, checkin, updateMe, getActivities } from '../lib/api';
 import { getVancouverHour, getVancouverDateStr, getVancouverDateParts } from '../lib/formatTime';
 
+const CATEGORY_EMOJI: Record<string, string> = {
+  tai_chi: '🧘', dance: '💃', fitness: '🏃', outdoor: '🌸',
+  arts: '🎨', music: '🎵', health: '❤️', social: '☕',
+  cooking: '🍳', games: '♟️', language: '📚', education: '📖', other: '📌',
+};
+
 interface Props {
   user: User;
   onUserUpdate: (user: User) => void;
@@ -34,15 +40,16 @@ function getTimeGreeting(isZh: boolean, name?: string | null): string {
 }
 
 export default function Home({ user, onUserUpdate }: Props) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const navigate = useNavigate();
   const isZh = i18n.language === 'zh' || i18n.language === 'yue';
 
   const [recentActivities, setRecentActivities] = useState<{ activityId: string; title: string; joinedAt: string }[]>([]);
   const [userActivities, setUserActivities] = useState<Activity[]>([]);
+  const [nearbyActivities, setNearbyActivities] = useState<Activity[]>([]);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [checkinDone, setCheckinDone] = useState(false);
-  const [checkinResult, setCheckinResult] = useState<CheckinResult | null>(null);
+  const [_checkinResult, setCheckinResult] = useState<CheckinResult | null>(null);
   const [showConfetti, setShowConfetti] = useState(false);
   const [statsLoading, setStatsLoading] = useState(true);
 
@@ -96,6 +103,23 @@ export default function Home({ user, onUserUpdate }: Props) {
     }
     getActivities(params)
       .then((res) => setUserActivities(res.data))
+      .catch(() => {});
+  }, [user.homeLatitude, user.homeLongitude]);
+
+  // Fetch nearby community centre activities (3 closest)
+  useEffect(() => {
+    const params: Record<string, string> = {
+      limit: '3',
+      page: '1',
+      date: getVancouverDateStr(),
+    };
+    if (user.homeLatitude && user.homeLongitude) {
+      params.lat = String(user.homeLatitude);
+      params.lng = String(user.homeLongitude);
+      params.radius = '15';
+    }
+    getActivities(params)
+      .then((res) => setNearbyActivities(res.data))
       .catch(() => {});
   }, [user.homeLatitude, user.homeLongitude]);
 
@@ -254,6 +278,81 @@ export default function Home({ user, onUserUpdate }: Props) {
             ))}
           </div>
         </div>
+
+        {/* ─── NEARBY ACTIVITIES ─── */}
+        {nearbyActivities.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[20px] font-bold text-gray-900">
+                📍 {isZh ? '附近活动' : 'Nearby Activities'}
+              </h2>
+              <button
+                onClick={() => navigate('/nearby')}
+                className="text-[15px] text-emerald-600 font-semibold"
+                style={{ minHeight: 44 }}
+              >
+                {isZh ? '更多 →' : 'More →'}
+              </button>
+            </div>
+            <div className="space-y-3">
+              {nearbyActivities.map((a) => {
+                const title = isZh ? (a.titleZh || a.title) : a.title;
+                const venueName = isZh && a.venue?.nameZh ? a.venue.nameZh : a.venue?.name || a.customAddress || '';
+                const emoji = CATEGORY_EMOJI[a.category] || '📌';
+                return (
+                  <div
+                    key={a.id}
+                    className="bg-white rounded-2xl overflow-hidden"
+                    style={{ boxShadow: 'var(--shadow-card)' }}
+                  >
+                    <button
+                      onClick={() => navigate(`/activities/${a.id}`)}
+                      className="w-full flex items-center gap-3 p-4 text-left active:bg-gray-50 transition-colors"
+                      style={{ minHeight: 80 }}
+                    >
+                      {/* Category emoji */}
+                      <div className="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-[26px] shrink-0">
+                        {emoji}
+                      </div>
+                      {/* Info */}
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[17px] font-bold text-gray-900 truncate">{title}</div>
+                        <div className="text-[13px] text-gray-500 truncate">{venueName}</div>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          {a.distance != null && (
+                            <span className="text-[13px] text-emerald-600 font-medium">
+                              📍 {a.distance.toFixed(1)} km
+                            </span>
+                          )}
+                          {a.estimatedWalkMinutes != null && (
+                            <span className="text-[13px] text-gray-400">
+                              🚶 {isZh ? `约${a.estimatedWalkMinutes}分钟` : `~${a.estimatedWalkMinutes} min walk`}
+                            </span>
+                          )}
+                          {a.isFree && (
+                            <span className="bg-green-100 text-green-700 text-[12px] font-bold px-2 py-0.5 rounded-full">
+                              {isZh ? '免费' : 'FREE'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                    {/* 带我去 button */}
+                    <div className="border-t border-gray-100 px-4 py-2">
+                      <button
+                        onClick={() => navigate(`/navigate/${a.id}?mode=transit`)}
+                        className="w-full bg-emerald-600 text-white text-[17px] font-bold py-3 rounded-xl active:bg-emerald-700 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                        style={{ minHeight: 50 }}
+                      >
+                        🧭 {isZh ? '带我去' : 'Take Me There'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* ─── NEIGHBOR-CREATED ACTIVITIES ─── */}
         {userActivities.length > 0 && (

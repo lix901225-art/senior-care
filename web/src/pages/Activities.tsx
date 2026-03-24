@@ -125,6 +125,8 @@ export default function Activities({ user }: Props) {
   const isZh = i18n.language === 'zh' || i18n.language === 'yue';
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(false);
   const [dateOffset, setDateOffset] = useState(0);
   const [category, setCategory] = useState('all');
   const [region, setRegion] = useState('');
@@ -152,7 +154,12 @@ export default function Activities({ user }: Props) {
   };
 
   const fetchActivities = useCallback(async (pageNum: number, append: boolean = false) => {
-    setLoading(true);
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setError(false);
+    }
     const params: Record<string, string> = {
       page: String(pageNum),
       limit: '10',
@@ -180,9 +187,10 @@ export default function Activities({ user }: Props) {
       setActivities(append ? (prev) => [...prev, ...res.data] : res.data);
       setHasMore(res.meta.hasMore);
     } catch {
-      // ignore
+      if (!append) setError(true);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, [dateOffset, category, region, freeOnly, searchQuery, user.homeLatitude, user.homeLongitude]);
 
@@ -365,6 +373,17 @@ export default function Activities({ user }: Props) {
 
             {loading && activities.length === 0 ? (
               <SkeletonList count={5} />
+            ) : error ? (
+              <div className="text-center py-12">
+                <p className="text-[20px] text-gray-400 mb-3">{isZh ? '加载失败，请重试' : 'Failed to load, please retry'}</p>
+                <button
+                  onClick={() => fetchActivities(1)}
+                  className="bg-primary-600 text-white text-[17px] font-bold px-8 py-3 rounded-xl active:bg-primary-700"
+                  style={{ minHeight: 52 }}
+                >
+                  {isZh ? '重试' : 'Retry'}
+                </button>
+              </div>
             ) : activities.length === 0 ? (
               <div className="text-center py-12">
                 <p className="text-[20px] text-gray-400 mb-2">{t('home.noActivities')}</p>
@@ -380,11 +399,11 @@ export default function Activities({ user }: Props) {
                 {hasMore && (
                   <button
                     onClick={loadMore}
-                    disabled={loading}
+                    disabled={loadingMore}
                     className="w-full bg-white text-primary-600 text-[18px] font-bold py-4 rounded-2xl mb-4 border-2 border-primary-200 disabled:opacity-50 active:bg-primary-50"
                     style={{ minHeight: 60 }}
                   >
-                    {loading ? t('common.loading') : (isZh ? '加载更多 ↓' : 'Load More ↓')}
+                    {loadingMore ? t('common.loading') : (isZh ? '加载更多 ↓' : 'Load More ↓')}
                   </button>
                 )}
               </>
@@ -396,34 +415,24 @@ export default function Activities({ user }: Props) {
               activities={activities}
               onDayClick={(date) => setSelectedDate(date === selectedDate ? null : date)}
             />
-            {selectedDate && (
-              <div className="mt-4">
-                <h3 className="text-[20px] font-bold text-gray-900 mb-3">
-                  {selectedDate} · {t('calendar.eventsOnDay', { count: activities.filter((a) => {
-                    const d = new Date(a.startTime);
-                    const actDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                    if (actDate === selectedDate) return true;
-                    if (a.isRecurring && a.recurringDays) {
-                      const selDate = new Date(selectedDate);
-                      const dayOfWeek = selDate.toLocaleDateString('en', { weekday: 'long' }).toLowerCase();
-                      return a.recurringDays.includes(dayOfWeek);
-                    }
-                    return false;
-                  }).length })}
-                </h3>
-                {activities.filter((a) => {
-                  const d = new Date(a.startTime);
-                  const actDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  if (actDate === selectedDate) return true;
-                  if (a.isRecurring && a.recurringDays) {
-                    const selDate = new Date(selectedDate);
-                    const dayOfWeek = selDate.toLocaleDateString('en', { weekday: 'long' }).toLowerCase();
-                    return a.recurringDays.includes(dayOfWeek);
-                  }
-                  return false;
-                }).map((a) => <ActivityCard key={a.id} activity={a} />)}
-              </div>
-            )}
+            {selectedDate && (() => {
+              const selDayOfWeek = new Date(selectedDate).toLocaleDateString('en', { weekday: 'long' }).toLowerCase();
+              const dayActivities = activities.filter((a) => {
+                const d = new Date(a.startTime);
+                const actDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                if (actDate === selectedDate) return true;
+                if (a.isRecurring && a.recurringDays) return a.recurringDays.includes(selDayOfWeek);
+                return false;
+              });
+              return (
+                <div className="mt-4">
+                  <h3 className="text-[20px] font-bold text-gray-900 mb-3">
+                    {selectedDate} · {t('calendar.eventsOnDay', { count: dayActivities.length })}
+                  </h3>
+                  {dayActivities.map((a) => <ActivityCard key={a.id} activity={a} />)}
+                </div>
+              );
+            })()}
           </>
         ) : (
           /* Map View */

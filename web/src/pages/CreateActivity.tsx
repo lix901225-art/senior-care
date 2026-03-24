@@ -525,7 +525,7 @@ interface FormData {
   price: number | undefined;
 }
 
-export default function CreateActivity({ user }: Props) {
+export default function CreateActivity({ user: _user }: Props) {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [category, setCategory] = useState<typeof CATEGORIES[0] | null>(null);
@@ -569,7 +569,6 @@ export default function CreateActivity({ user }: Props) {
     if (!category) return;
     setPublishing(true);
     try {
-      const venue = venues.find((v) => v.id === formData.venueId);
       const activity = await createActivity({
         category: category.key,
         title: formData.title,

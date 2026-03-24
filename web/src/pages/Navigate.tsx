@@ -522,7 +522,7 @@ export default function Navigate({ user }: Props) {
 
   // Live GPS
   const [userPos, setUserPos] = useState<{ lat: number; lng: number } | null>(null);
-  const [heading, setHeading] = useState<number | null>(null);
+  const [_heading, setHeading] = useState<number | null>(null);
   const [gpsError, setGpsError] = useState(false);
   const watchIdRef = useRef<number | null>(null);
 
@@ -531,6 +531,10 @@ export default function Navigate({ user }: Props) {
   const [distanceRemaining, setDistanceRemaining] = useState<string>('');
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
   const [stopsInfo, setStopsInfo] = useState<{ stopsLeft: number; nextStop: string; busLine: string } | null>(null);
+
+  // Progress tracking
+  const [progressPercent, setProgressPercent] = useState(0);
+  const initialDistanceMRef = useRef<number | null>(null);
 
   // Tiered alerts
   const [alert1km, setAlert1km] = useState(false); // 1km from destination
@@ -679,6 +683,17 @@ export default function Navigate({ user }: Props) {
     if (!userPos || !transitData || routePoints.length === 0) return;
 
     const { distanceRemainingM } = getProgressOnRoute(userPos.lat, userPos.lng, routePoints);
+
+    // Track initial distance for progress bar
+    if (initialDistanceMRef.current === null && distanceRemainingM > 0) {
+      initialDistanceMRef.current = distanceRemainingM;
+    }
+    if (initialDistanceMRef.current && initialDistanceMRef.current > 0) {
+      const pct = Math.min(100, Math.max(0,
+        ((initialDistanceMRef.current - distanceRemainingM) / initialDistanceMRef.current) * 100
+      ));
+      setProgressPercent(Math.round(pct));
+    }
 
     // Update distance display
     if (distanceRemainingM > 1000) {
@@ -848,6 +863,54 @@ export default function Navigate({ user }: Props) {
               {L.stopsRemaining(stopsInfo.stopsLeft)}
             </span>
           )}
+        </div>
+      )}
+
+      {/* ─── PROGRESS BAR ─── */}
+      <div className="bg-white px-4 py-2.5 border-b border-gray-100 shadow-sm">
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[13px] text-gray-500 font-medium">
+            {lang === 'zh' || lang === 'yue' ? '行程进度' : 'Progress'}
+          </span>
+          <span className="text-[13px] font-bold text-emerald-600">{progressPercent}%</span>
+        </div>
+        <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+          <div
+            className="h-3 rounded-full transition-all duration-700"
+            style={{
+              width: `${progressPercent}%`,
+              background: arrivedNear
+                ? 'linear-gradient(90deg, #047857, #10b981)'
+                : alert500m
+                  ? 'linear-gradient(90deg, #d97706, #f59e0b)'
+                  : 'linear-gradient(90deg, #2563eb, #3b82f6)',
+            }}
+          />
+        </div>
+        <div className="flex justify-between mt-1">
+          <span className="text-[12px] text-gray-400">
+            {lang === 'zh' || lang === 'yue' ? '出发' : 'Start'}
+          </span>
+          <span className="text-[12px] text-gray-400">
+            {lang === 'zh' || lang === 'yue' ? '目的地 🎯' : 'Destination 🎯'}
+          </span>
+        </div>
+      </div>
+
+      {/* ─── 你快到了 BANNER ─── */}
+      {arrivedNear && (
+        <div className="bg-emerald-600 text-white px-4 py-3 flex items-center gap-3 animate-pulse">
+          <span className="text-[28px]">✅</span>
+          <div>
+            <div className="text-[20px] font-black">
+              {lang === 'zh' || lang === 'yue' ? '你快到了！' : lang === 'yue' ? '你快到喇！' : "You're almost there!"}
+            </div>
+            <div className="text-[14px] opacity-90">
+              {lang === 'zh' || lang === 'yue'
+                ? `${activity?.venue?.nameZh || activity?.venue?.name || L.destination} 就在附近`
+                : `${activity?.venue?.name || L.destination} is nearby`}
+            </div>
+          </div>
         </div>
       )}
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import type { User, Activity } from '../types';
+import type { User } from '../types';
 import { getRecommended } from '../lib/api';
 
 interface Props {

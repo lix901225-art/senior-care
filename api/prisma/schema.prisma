@@ -71,6 +71,7 @@ model ActivityVenue {
 
   activities Activity[]
 
+  @@index([region])
   @@map("activity_venues")
 }
 
@@ -161,6 +162,11 @@ model Activity {
   comments              ActivityComment[]
   feedbacks             ActivityFeedback[]
 
+  // Indexes for high-frequency query patterns
+  @@index([isActive, isAppropriateForSeniors, startTime]) // main listing query
+  @@index([category])
+  @@index([venueId])
+  @@index([createdByUserId])
   @@map("activities")
 }
 
@@ -263,6 +269,7 @@ model ActivityParticipation {
 
   user        User     @relation(fields: [userId], references: [id])
 
+  @@index([userId, activityId]) // check-in and stats queries
   @@map("activity_participations")
 }
 
@@ -277,6 +284,7 @@ model ActivityRegistration {
 
   @@unique([activityId, userId])
   @@index([activityId])
+  @@index([userId]) // my-activities query
   @@map("activity_registrations")
 }
 
@@ -422,6 +430,7 @@ model VerificationCode {
   used      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([phone, used, expiresAt]) // auth flow: verify code lookup
   @@map("verification_codes")
 }
 
