@@ -1,10 +1,12 @@
 /**
- * Source 2: Google Maps Places API
+ * Source 2: Google Maps Places API (New)
  *
- * Searches for senior care facilities across Greater Vancouver
- * using text search and enriches with Place Details.
+ * Uses the new Places API (v1) REST endpoints:
+ * - POST /v1/places:searchText  (text search)
+ * - GET  /v1/places/{id}        (place details)
+ *
+ * Searches for senior care facilities across Greater Vancouver.
  */
-import { Client, PlaceType1 } from '@googlemaps/google-maps-services-js';
 import { createLogger } from '../utils/logger.js';
 import { RateLimiter, sleep } from '../utils/rate-limiter.js';
 import { saveRawJson } from '../utils/file-store.js';
@@ -12,8 +14,9 @@ import type { RawFacility, ScraperResult, ServiceType } from '../types/facility.
 
 const log = createLogger('google-maps');
 
-// Google Maps API: 100 QPS allowed but we'll be conservative
 const limiter = new RateLimiter(5, 2, 'google-maps');
+
+const PLACES_API_BASE = 'https://places.googleapis.com/v1';
 
 const SEARCH_QUERIES = [
   { query: 'assisted living Vancouver BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
@@ -22,11 +25,38 @@ const SEARCH_QUERIES = [
   { query: 'retirement home Richmond BC', serviceType: 'INDEPENDENT_LIVING' as ServiceType },
   { query: 'senior care Burnaby BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
   { query: 'assisted living Surrey BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
+  { query: 'senior care Surrey BC', serviceType: 'LONG_TERM_CARE' as ServiceType },
   { query: 'retirement residence Coquitlam BC', serviceType: 'INDEPENDENT_LIVING' as ServiceType },
   { query: 'senior living North Vancouver BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
+  { query: 'care home Delta BC', serviceType: 'LONG_TERM_CARE' as ServiceType },
+  { query: 'assisted living Langley BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
+  { query: 'senior care New Westminster BC', serviceType: 'LONG_TERM_CARE' as ServiceType },
+  { query: 'retirement home Maple Ridge BC', serviceType: 'INDEPENDENT_LIVING' as ServiceType },
+  { query: 'long term care Abbotsford BC', serviceType: 'LONG_TERM_CARE' as ServiceType },
   { query: '养老院 Vancouver BC', serviceType: 'LONG_TERM_CARE' as ServiceType },
   { query: '长者照护 Richmond BC', serviceType: 'ASSISTED_LIVING' as ServiceType },
 ];
+
+// Field mask for text search (controls what data is returned)
+const SEARCH_FIELD_MASK = [
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.location',
+  'places.rating',
+  'places.userRatingCount',
+  'places.googleMapsUri',
+  'places.websiteUri',
+  'places.nationalPhoneNumber',
+  'places.internationalPhoneNumber',
+  'places.addressComponents',
+  'places.photos',
+  'places.editorialSummary',
+  'places.reviews',
+  'places.regularOpeningHours',
+  'places.accessibilityOptions',
+  'nextPageToken',
+].join(',');
 
 function getApiKey(): string {
   const key = process.env.GOOGLE_MAPS_API_KEY;
@@ -36,27 +66,147 @@ function getApiKey(): string {
 
 function inferRegion(address: string): string | undefined {
   const lower = address.toLowerCase();
-  if (lower.includes('vancouver') && !lower.includes('north vancouver')) return 'Vancouver';
+  if (lower.includes('vancouver') && !lower.includes('north vancouver') && !lower.includes('west vancouver')) return 'Vancouver';
   if (lower.includes('north vancouver') || lower.includes('west vancouver')) return 'North Vancouver';
   if (lower.includes('richmond')) return 'Richmond';
   if (lower.includes('burnaby')) return 'Burnaby';
   if (lower.includes('surrey') || lower.includes('white rock')) return 'Surrey';
-  if (lower.includes('coquitlam') || lower.includes('port moody')) return 'Coquitlam';
-  if (lower.includes('delta')) return 'Delta';
+  if (lower.includes('coquitlam') || lower.includes('port coquitlam') || lower.includes('port moody')) return 'Coquitlam';
+  if (lower.includes('delta') || lower.includes('tsawwassen') || lower.includes('ladner')) return 'Delta';
   if (lower.includes('langley')) return 'Langley';
   if (lower.includes('new westminster')) return 'New Westminster';
-  if (lower.includes('maple ridge')) return 'Maple Ridge';
+  if (lower.includes('maple ridge') || lower.includes('pitt meadows')) return 'Maple Ridge';
+  if (lower.includes('abbotsford') || lower.includes('chilliwack') || lower.includes('mission')) return 'Fraser Valley';
   return 'Other';
 }
 
-function extractCity(components: { long_name: string; types: string[] }[]): string | undefined {
-  const city = components.find((c) => c.types.includes('locality'));
-  return city?.long_name;
+function extractFromComponents(components: any[], type: string): string | undefined {
+  const c = components?.find((comp: any) =>
+    comp.types?.includes(type),
+  );
+  return c?.longText || c?.shortText;
 }
 
-function extractPostalCode(components: { long_name: string; types: string[] }[]): string | undefined {
-  const pc = components.find((c) => c.types.includes('postal_code'));
-  return pc?.long_name;
+interface PlacesSearchResult {
+  places?: PlaceResult[];
+  nextPageToken?: string;
+}
+
+interface PlaceResult {
+  id: string;
+  displayName?: { text: string; languageCode: string };
+  formattedAddress?: string;
+  location?: { latitude: number; longitude: number };
+  rating?: number;
+  userRatingCount?: number;
+  googleMapsUri?: string;
+  websiteUri?: string;
+  nationalPhoneNumber?: string;
+  internationalPhoneNumber?: string;
+  addressComponents?: any[];
+  photos?: any[];
+  editorialSummary?: { text: string };
+  reviews?: any[];
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
+  accessibilityOptions?: { wheelchairAccessibleEntrance?: boolean };
+}
+
+async function searchPlaces(
+  apiKey: string,
+  textQuery: string,
+  pageToken?: string,
+): Promise<PlacesSearchResult> {
+  const body: Record<string, unknown> = {
+    textQuery,
+    languageCode: 'en',
+    locationBias: {
+      // Greater Vancouver area bias
+      circle: {
+        center: { latitude: 49.2827, longitude: -123.1207 },
+        radius: 50000, // 50km radius covers all of Greater Vancouver
+      },
+    },
+    maxResultCount: 20,
+  };
+
+  if (pageToken) {
+    body.pageToken = pageToken;
+  }
+
+  const res = await fetch(`${PLACES_API_BASE}/places:searchText`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': apiKey,
+      'X-Goog-FieldMask': SEARCH_FIELD_MASK,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Places API searchText failed (${res.status}): ${errText}`);
+  }
+
+  return res.json();
+}
+
+function placeToFacility(place: PlaceResult, serviceType: ServiceType, apiKey: string): RawFacility {
+  const address = place.formattedAddress || '';
+  const city = extractFromComponents(place.addressComponents || [], 'locality');
+  const postalCode = extractFromComponents(place.addressComponents || [], 'postal_code');
+
+  const reviews = (place.reviews || []).slice(0, 5).map((r: any) => ({
+    author: r.authorAttribution?.displayName,
+    rating: r.rating,
+    text: r.text?.text,
+    time: r.publishTime,
+    language: r.text?.languageCode,
+  }));
+
+  const photos = (place.photos || []).slice(0, 5).map((p: any) => {
+    const photoRef = p.name; // e.g. "places/xxx/photos/yyy"
+    return `https://places.googleapis.com/v1/${photoRef}/media?maxWidthPx=800&key=${apiKey}`;
+  });
+
+  const facility: RawFacility = {
+    name: place.displayName?.text || 'Unknown',
+    address,
+    city,
+    postalCode,
+    region: inferRegion(address),
+    latitude: place.location?.latitude,
+    longitude: place.location?.longitude,
+    phone: place.nationalPhoneNumber || place.internationalPhoneNumber || undefined,
+    website: place.websiteUri || undefined,
+    serviceType,
+    googlePlaceId: place.id,
+    googleMapsUrl: place.googleMapsUri || `https://www.google.com/maps/place/?q=place_id:${place.id}`,
+    googleRating: place.rating,
+    googleReviewCount: place.userRatingCount,
+    googlePhotos: photos.length > 0 ? photos : undefined,
+    openingHours: place.regularOpeningHours?.weekdayDescriptions,
+    source: 'google_maps',
+    rawData: {
+      editorialSummary: place.editorialSummary?.text,
+      reviews,
+      wheelchairAccessible: place.accessibilityOptions?.wheelchairAccessibleEntrance,
+    },
+  };
+
+  // Detect Chinese services from all text content
+  const allText = JSON.stringify(place).toLowerCase();
+  if (allText.includes('chinese') || allText.includes('mandarin') || allText.includes('cantonese') || allText.includes('中文')) {
+    facility.chineseServices = true;
+  }
+  if (allText.includes('mandarin') || allText.includes('普通话')) {
+    facility.mandarinSpeaking = true;
+  }
+  if (allText.includes('cantonese') || allText.includes('广东话') || allText.includes('粤语')) {
+    facility.cantoneseSpeaking = true;
+  }
+
+  return facility;
 }
 
 export async function scrapeGoogleMaps(): Promise<ScraperResult> {
@@ -73,159 +223,43 @@ export async function scrapeGoogleMaps(): Promise<ScraperResult> {
     return { source: 'google_maps', facilities: [], errors: ['API key not configured'], duration: 0 };
   }
 
-  const client = new Client({});
-  log.info(`Starting Google Maps scraper with ${SEARCH_QUERIES.length} queries...`);
+  log.info(`Starting Google Maps scraper (New API) with ${SEARCH_QUERIES.length} queries...`);
 
   for (const { query, serviceType } of SEARCH_QUERIES) {
     await limiter.acquire();
     log.info(`Searching: "${query}"`);
 
     try {
-      // Text Search
-      const searchRes = await client.textSearch({
-        params: {
-          query,
-          key: apiKey,
-          region: 'ca',
-        },
-      });
+      const searchRes = await searchPlaces(apiKey, query);
+      const places = searchRes.places || [];
+      log.info(`  Found ${places.length} results`);
 
-      const results = searchRes.data.results || [];
-      log.info(`  Found ${results.length} results`);
-
-      for (const place of results) {
-        if (!place.place_id || seenPlaceIds.has(place.place_id)) continue;
-        seenPlaceIds.add(place.place_id);
-
-        // Get detailed info
-        await limiter.acquire();
-        try {
-          const detailRes = await client.placeDetails({
-            params: {
-              place_id: place.place_id,
-              key: apiKey,
-              fields: [
-                'name',
-                'formatted_address',
-                'formatted_phone_number',
-                'website',
-                'rating',
-                'user_ratings_total',
-                'opening_hours',
-                'photos',
-                'reviews',
-                'editorial_summary',
-                'address_components',
-                'geometry',
-                'url',
-                'wheelchair_accessible_entrance',
-              ],
-            },
-          });
-
-          const d = detailRes.data.result;
-          if (!d || !d.name) continue;
-
-          const city = d.address_components ? extractCity(d.address_components as any) : undefined;
-          const postalCode = d.address_components ? extractPostalCode(d.address_components as any) : undefined;
-
-          const reviews = (d.reviews || []).slice(0, 5).map((r: any) => ({
-            author: r.author_name,
-            rating: r.rating,
-            text: r.text,
-            time: r.time,
-            language: r.language,
-          }));
-
-          const photos = (d.photos || []).slice(0, 5).map((p: any) =>
-            `https://maps.googleapis.com/maps/api/place/photo?maxwidth=800&photoreference=${p.photo_reference}&key=${apiKey}`,
-          );
-
-          const facility: RawFacility = {
-            name: d.name,
-            address: d.formatted_address,
-            city,
-            postalCode,
-            region: inferRegion(d.formatted_address || ''),
-            latitude: d.geometry?.location?.lat,
-            longitude: d.geometry?.location?.lng,
-            phone: d.formatted_phone_number || undefined,
-            website: d.website || undefined,
-            serviceType,
-            googlePlaceId: place.place_id,
-            googleMapsUrl: d.url || `https://www.google.com/maps/place/?q=place_id:${place.place_id}`,
-            googleRating: d.rating,
-            googleReviewCount: d.user_ratings_total,
-            googlePhotos: photos,
-            openingHours: d.opening_hours?.weekday_text,
-            source: 'google_maps',
-            rawData: {
-              editorialSummary: (d as any).editorial_summary?.overview,
-              reviews,
-              wheelchairAccessible: (d as any).wheelchair_accessible_entrance,
-            },
-          };
-
-          // Check for Chinese services in reviews or description
-          const allText = JSON.stringify(d).toLowerCase();
-          if (allText.includes('chinese') || allText.includes('mandarin') || allText.includes('cantonese') || allText.includes('中文')) {
-            facility.chineseServices = true;
-          }
-          if (allText.includes('mandarin') || allText.includes('普通话')) {
-            facility.mandarinSpeaking = true;
-          }
-          if (allText.includes('cantonese') || allText.includes('广东话') || allText.includes('粤语')) {
-            facility.cantoneseSpeaking = true;
-          }
-
-          allFacilities.push(facility);
-        } catch (err) {
-          const msg = `Failed place details for ${place.place_id}: ${err}`;
-          errors.push(msg);
-          log.warn(msg);
-        }
+      for (const place of places) {
+        if (!place.id || seenPlaceIds.has(place.id)) continue;
+        seenPlaceIds.add(place.id);
+        allFacilities.push(placeToFacility(place, serviceType, apiKey));
       }
 
-      // Handle pagination if there's a next_page_token
-      let nextPageToken = searchRes.data.next_page_token;
+      // Handle pagination
+      let nextPageToken = searchRes.nextPageToken;
       let page = 1;
       while (nextPageToken && page < 3) {
-        await sleep(2000); // Google requires ~2s delay for next page
+        await sleep(2000);
         await limiter.acquire();
         page++;
         log.info(`  Page ${page}...`);
 
         try {
-          const nextRes = await client.textSearch({
-            params: {
-              query,
-              key: apiKey,
-              pagetoken: nextPageToken,
-            },
-          });
+          const nextRes = await searchPlaces(apiKey, query, nextPageToken);
+          const nextPlaces = nextRes.places || [];
 
-          const nextResults = nextRes.data.results || [];
-          for (const place of nextResults) {
-            if (!place.place_id || seenPlaceIds.has(place.place_id)) continue;
-            seenPlaceIds.add(place.place_id);
-
-            // Simplified: just basic info for paginated results
-            allFacilities.push({
-              name: place.name || 'Unknown',
-              address: place.formatted_address,
-              region: inferRegion(place.formatted_address || ''),
-              latitude: place.geometry?.location?.lat,
-              longitude: place.geometry?.location?.lng,
-              googlePlaceId: place.place_id,
-              googleRating: place.rating,
-              googleReviewCount: place.user_ratings_total,
-              serviceType,
-              source: 'google_maps',
-              rawData: { fromPagination: true },
-            });
+          for (const place of nextPlaces) {
+            if (!place.id || seenPlaceIds.has(place.id)) continue;
+            seenPlaceIds.add(place.id);
+            allFacilities.push(placeToFacility(place, serviceType, apiKey));
           }
 
-          nextPageToken = nextRes.data.next_page_token;
+          nextPageToken = nextRes.nextPageToken;
         } catch (err) {
           log.warn(`Pagination failed for "${query}" page ${page}: ${err}`);
           break;
@@ -253,14 +287,13 @@ export async function scrapeGoogleMaps(): Promise<ScraperResult> {
 
 // Standalone execution
 if (process.argv[1]?.endsWith('google-maps.ts')) {
-  import('dotenv').then((d) => d.config());
-  scrapeGoogleMaps()
-    .then((r) => {
-      console.log(`\nDone: ${r.facilities.length} facilities, ${r.errors.length} errors`);
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error('Fatal:', err);
-      process.exit(1);
-    });
+  import('dotenv').then(async (d) => {
+    d.config();
+    const r = await scrapeGoogleMaps();
+    console.log(`\nDone: ${r.facilities.length} facilities, ${r.errors.length} errors`);
+    process.exit(0);
+  }).catch((err) => {
+    console.error('Fatal:', err);
+    process.exit(1);
+  });
 }

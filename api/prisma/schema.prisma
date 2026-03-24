@@ -1,0 +1,460 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Region {
+  VANCOUVER
+  RICHMOND
+  BURNABY
+  SURREY
+  COQUITLAM
+  NORTH_VANCOUVER
+  WEST_VANCOUVER
+  NEW_WESTMINSTER
+  DELTA
+  LANGLEY
+  OTHER
+}
+
+enum DataSource {
+  COMMUNITY_CENTRE
+  PUBLIC_LIBRARY
+  CHINESE_ORGANIZATION
+  SENIORS_CENTRE
+  GOVERNMENT_PROGRAM
+  USER_CREATED
+  OTHER
+}
+
+enum RegistrationType {
+  NOT_REQUIRED
+  PHONE
+  ONLINE
+  IN_PERSON
+}
+
+model ActivityVenue {
+  id              String    @id @default(cuid())
+  name            String
+  nameZh          String?   @map("name_zh")
+  nameFr          String?   @map("name_fr")
+  address         String
+  region          Region
+  latitude        Float
+  longitude       Float
+  phone           String?
+  website         String?
+  languages       String[]
+  googlePlaceId   String?   @unique @map("google_place_id")
+  hasChineseStaff Boolean   @default(false) @map("has_chinese_staff")
+  isAccessible    Boolean   @default(false) @map("is_accessible")
+  hasParking      Boolean   @default(false) @map("has_parking")
+  nearestBusRoutes String[] @map("nearest_bus_routes")
+
+  // Google enrichment
+  googleRating    Float?    @map("google_rating")
+  googleReviewCount Int?    @map("google_review_count")
+  openingHours    String[]  @map("opening_hours")
+  photoUrl        String?   @map("photo_url")
+  editorialSummary String?  @map("editorial_summary")
+
+  // Quality
+  completenessScore Int     @default(0) @map("completeness_score")
+
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  activities Activity[]
+
+  @@map("activity_venues")
+}
+
+model Activity {
+  id                    String   @id @default(cuid())
+
+  // Basic info (multilingual)
+  title                 String
+  titleZh               String?  @map("title_zh")
+  titleFr               String?  @map("title_fr")
+  titleYue              String?  @map("title_yue")
+  titlePa               String?  @map("title_pa")
+  titleKo               String?  @map("title_ko")
+  titleTl               String?  @map("title_tl")
+  titleVi               String?  @map("title_vi")
+  description           String?
+  descriptionZh         String?  @map("description_zh")
+  descriptionYue        String?  @map("description_yue")
+  descriptionPa         String?  @map("description_pa")
+  descriptionKo         String?  @map("description_ko")
+  descriptionTl         String?  @map("description_tl")
+  descriptionVi         String?  @map("description_vi")
+
+  // Time
+  startTime             DateTime @map("start_time")
+  endTime               DateTime? @map("end_time")
+
+  // Recurring rules
+  isRecurring           Boolean  @default(false) @map("is_recurring")
+  recurringType         String?  @map("recurring_type") // weekly|biweekly|monthly
+  recurringDays         String[] @map("recurring_days") // ["monday","wednesday"]
+  recurringUntil        DateTime? @map("recurring_until")
+
+  // Venue
+  venueId               String?  @map("venue_id")
+  venue                 ActivityVenue? @relation(fields: [venueId], references: [id])
+
+  // Custom location (for user-created without existing venue)
+  customAddress         String?  @map("custom_address")
+  customLatitude        Float?   @map("custom_latitude")
+  customLongitude       Float?   @map("custom_longitude")
+
+  // Category & details
+  category              String   // tai_chi|dance|fitness|arts|music|language|health|social|cooking|games|education|other
+  languages             String[]
+  isFree                Boolean  @default(true) @map("is_free")
+  price                 Float?
+  priceNote             String?  @map("price_note")
+  priceNoteZh           String?  @map("price_note_zh")
+
+  // Registration (core feature)
+  registrationType      RegistrationType @default(NOT_REQUIRED) @map("registration_type")
+  registrationUrl       String?  @map("registration_url")
+  registrationPhone     String?  @map("registration_phone")
+  registrationScriptEn  String?  @map("registration_script_en")
+  registrationScriptZh  String?  @map("registration_script_zh")
+  spotsAvailable        Int?     @map("spots_available")
+  registrationDeadline  DateTime? @map("registration_deadline")
+
+  // User-created activity fields
+  isUserCreated         Boolean  @default(false) @map("is_user_created")
+  createdByUserId       String?  @map("created_by_user_id")
+  maxParticipants       Int?     @map("max_participants")
+  requiresRegistration  Boolean  @default(false) @map("requires_registration")
+  defaultImageKey       String?  @map("default_image_key") // tai_chi|walking|singing|yoga|painting|cooking|chess|reading
+
+  // Data freshness
+  sourceUrl             String?  @unique @map("source_url")
+  sourceName            String?  @map("source_name")
+  source                DataSource?
+  lastVerifiedAt        DateTime @default(now()) @map("last_verified_at")
+  isActive              Boolean  @default(true) @map("is_active")
+  cancelledAt           DateTime? @map("cancelled_at")
+  cancelReasonZh        String?  @map("cancel_reason_zh")
+
+  // Senior appropriateness filter
+  isAppropriateForSeniors Boolean @default(true) @map("is_appropriate_for_seniors")
+
+  // User reports
+  reportCount           Int      @default(0) @map("report_count")
+
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  createdBy             User?    @relation("CreatedActivities", fields: [createdByUserId], references: [id])
+  registrations         ActivityRegistration[]
+  comments              ActivityComment[]
+  feedbacks             ActivityFeedback[]
+
+  @@map("activities")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  phone           String   @unique
+  phoneVerified   Boolean  @default(false) @map("phone_verified")
+  language        String   @default("zh")  // zh, en, yue, pa, tl
+  region          Region?
+
+  // Home location
+  homeAddress     String?  @map("home_address")
+  homeLatitude    Float?   @map("home_latitude")
+  homeLongitude   Float?   @map("home_longitude")
+
+  // Profile
+  nickname        String?
+  points          Int      @default(0)
+  streak          Int      @default(0)
+  lastCheckinAt   DateTime? @map("last_checkin_at")
+
+  // Family link
+  familyCode      String?  @unique @map("family_code") // 4-digit code for family binding
+
+  // Safety
+  emergencyPhone  String?  @map("emergency_phone")
+  emergencyName   String?  @map("emergency_name")
+  safetyAlertEnabled Boolean @default(false) @map("safety_alert_enabled")
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  checkins              Checkin[]
+  participations        ActivityParticipation[]
+  chatMessages          ChatMessage[]
+  familyLinks           FamilyLink[] @relation("SeniorFamily")
+  createdActivities     Activity[] @relation("CreatedActivities")
+  registrations         ActivityRegistration[]
+  comments              ActivityComment[]
+  feedbacks             ActivityFeedback[]
+  following             UserFollow[] @relation("Follower")
+  followers             UserFollow[] @relation("Following")
+  moments               Moment[]
+  momentLikes           MomentLike[]
+  momentComments        MomentComment[]
+  ownedGroups           Group[] @relation("OwnedGroups")
+  groupMemberships      GroupMember[]
+  groupMessages         GroupMessage[]
+
+  @@map("users")
+}
+
+model FamilyLink {
+  id          String   @id @default(cuid())
+  seniorId    String   @map("senior_id")
+  familyPhone String   @map("family_phone")
+  familyName  String?  @map("family_name")
+  relationship String  @default("child")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  senior      User     @relation("SeniorFamily", fields: [seniorId], references: [id])
+
+  @@unique([seniorId, familyPhone])
+  @@map("family_links")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  room      String   // "zh", "yue", "en", "pa", "tl", "gardening", "cooking", "health", "travel", "grandkids"
+  userId    String   @map("user_id")
+  nickname  String
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([room, createdAt])
+  @@map("chat_messages")
+}
+
+model FamilyMessage {
+  id          String   @id @default(cuid())
+  seniorId    String   @map("senior_id")
+  fromFamily  Boolean  @default(true) @map("from_family")
+  familyPhone String   @map("family_phone")
+  message     String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([seniorId, createdAt])
+  @@map("family_messages")
+}
+
+model ActivityParticipation {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  activityId  String   @map("activity_id")
+  points      Int      @default(10)
+  joinedAt    DateTime @default(now()) @map("joined_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@map("activity_participations")
+}
+
+model ActivityRegistration {
+  id          String   @id @default(cuid())
+  activityId  String   @map("activity_id")
+  userId      String   @map("user_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  activity    Activity @relation(fields: [activityId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([activityId, userId])
+  @@index([activityId])
+  @@map("activity_registrations")
+}
+
+model ActivityComment {
+  id          String   @id @default(cuid())
+  activityId  String   @map("activity_id")
+  userId      String   @map("user_id")
+  content     String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  activity    Activity @relation(fields: [activityId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([activityId, createdAt])
+  @@map("activity_comments")
+}
+
+model ActivityFeedback {
+  id          String   @id @default(cuid())
+  activityId  String   @map("activity_id")
+  userId      String   @map("user_id")
+  mood        String   // "happy" | "ok" | "sad"
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  activity    Activity @relation(fields: [activityId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([activityId, userId])
+  @@map("activity_feedbacks")
+}
+
+model UserFollow {
+  id          String   @id @default(cuid())
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower    User     @relation("Follower", fields: [followerId], references: [id])
+  followingUser User   @relation("Following", fields: [followingId], references: [id])
+
+  @@unique([followerId, followingId])
+  @@map("user_follows")
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  imageUrl    String?  @map("image_url")
+  ownerId     String   @map("owner_id")
+  category    String   // tai_chi|dance|fitness|social|health|cooking|arts|music|games|education|other
+  region      Region?
+  maxMembers  Int      @default(50) @map("max_members")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner       User     @relation("OwnedGroups", fields: [ownerId], references: [id])
+  members     GroupMember[]
+  messages    GroupMessage[]
+
+  @@index([region])
+  @@map("groups")
+}
+
+model GroupMember {
+  id        String   @id @default(cuid())
+  groupId   String   @map("group_id")
+  userId    String   @map("user_id")
+  role      String   @default("member") // "admin" | "member"
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  group     Group    @relation(fields: [groupId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model GroupMessage {
+  id        String   @id @default(cuid())
+  groupId   String   @map("group_id")
+  userId    String   @map("user_id")
+  content   String
+  imageUrl  String?  @map("image_url")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  group     Group    @relation(fields: [groupId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([groupId, createdAt])
+  @@map("group_messages")
+}
+
+model Moment {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  content     String
+  imageUrls   String[] @map("image_urls")
+  activityId  String?  @map("activity_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+  likes       MomentLike[]
+  comments    MomentComment[]
+
+  @@index([userId, createdAt])
+  @@map("moments")
+}
+
+model MomentLike {
+  id        String   @id @default(cuid())
+  momentId  String   @map("moment_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  moment    Moment   @relation(fields: [momentId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([momentId, userId])
+  @@map("moment_likes")
+}
+
+model MomentComment {
+  id        String   @id @default(cuid())
+  momentId  String   @map("moment_id")
+  userId    String   @map("user_id")
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  moment    Moment   @relation(fields: [momentId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([momentId, createdAt])
+  @@map("moment_comments")
+}
+
+model VerificationCode {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("verification_codes")
+}
+
+model Checkin {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  points    Int      @default(10)
+  date      DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+  @@map("checkins")
+}
+
+model UserSession {
+  id              String   @id @default(cuid())
+  sessionToken    String   @unique @default(cuid()) @map("session_token")
+
+  // Home location
+  homeAddress     String?  @map("home_address")
+  homeLatitude    Float?   @map("home_latitude")
+  homeLongitude   Float?   @map("home_longitude")
+  homeRegion      Region?  @map("home_region")
+
+  // Preferences
+  language        String   @default("zh")
+  maxWalkMinutes  Int      @default(15) @map("max_walk_minutes")
+  needsWheelchair Boolean  @default(false) @map("needs_wheelchair")
+  preferredRegions Region[] @map("preferred_regions")
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("user_sessions")
+}

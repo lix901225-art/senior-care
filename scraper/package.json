@@ -19,12 +19,13 @@
     "db:generate": "npx prisma generate"
   },
   "dependencies": {
-    "openai": "^4.77.0",
     "@googlemaps/google-maps-services-js": "^3.4.0",
     "@prisma/client": "^6.5.0",
     "cheerio": "^1.0.0",
     "dotenv": "^16.4.7",
     "node-fetch": "^3.3.2",
+    "openai": "^4.77.0",
+    "playwright": "^1.58.2",
     "string-similarity": "^4.0.4"
   },
   "devDependencies": {

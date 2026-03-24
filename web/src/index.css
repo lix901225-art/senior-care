@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary-50: #ecfdf5;
+  --color-primary-100: #d1fae5;
+  --color-primary-200: #a7f3d0;
+  --color-primary-300: #6ee7b7;
+  --color-primary-400: #34d399;
+  --color-primary-500: #10b981;
+  --color-primary-600: #059669;
+  --color-primary-700: #047857;
+  --color-primary-800: #065f46;
+  --color-primary-900: #064e3b;
+}
+
+/* ─── Design tokens ──────────────────────────────────── */
+:root {
+  /* Layered card shadows — soft, diffuse, multi-layer */
+  --shadow-card:       0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.06);
+  --shadow-card-hover: 0 2px 6px rgba(0,0,0,0.05), 0 8px 28px rgba(0,0,0,0.10);
+  --shadow-nav:        0 -1px 0 rgba(0,0,0,0.04), 0 -4px 20px rgba(0,0,0,0.06);
+  --shadow-btn-green:  0 4px 14px rgba(5,150,105,0.30);
+  --shadow-btn-green-sm: 0 2px 8px rgba(5,150,105,0.20);
+  --shadow-modal:      0 8px 40px rgba(0,0,0,0.18);
+
+  /* Semantic colours */
+  --color-bg:          #F8F9FB;
+  --color-surface:     #FFFFFF;
+  --color-text-1:      #1A1A2E;
+  --color-text-2:      #4A4A5A;
+  --color-text-3:      #8A8A9A;
+
+  /* Radius */
+  --radius-card:       16px;
+  --radius-btn:        12px;
+  --radius-pill:       999px;
+}
+
+* { -webkit-tap-highlight-color: transparent; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--color-bg);
+  color: var(--color-text-1);
+  font-size: 18px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+}
+
+/* Senior-friendly defaults: large touch targets */
+button {
+  min-height: 48px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+a      { min-height: 48px; display: inline-flex; align-items: center; }
+input, select { font-size: 18px; min-height: 48px; }
+
+/* Press feedback for all interactive elements */
+button:active { transform: scale(0.97); }
+
+/* ─── Skeleton shimmer ──────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #eef0f3 25%,
+    #e4e6ea 37%,
+    #eef0f3 63%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.5s ease infinite;
+  border-radius: 12px;
+}
+
+/* ─── Slide-up entrance ─────────────────────────────── */
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0);     }
+}
+
+.slide-up   { animation: slideUp 0.28s ease forwards; }
+
+/* Staggered variants for lists */
+.slide-up-1 { opacity: 0; animation: slideUp 0.28s ease 0.04s  forwards; }
+.slide-up-2 { opacity: 0; animation: slideUp 0.28s ease 0.08s  forwards; }
+.slide-up-3 { opacity: 0; animation: slideUp 0.28s ease 0.12s  forwards; }
+.slide-up-4 { opacity: 0; animation: slideUp 0.28s ease 0.16s  forwards; }
+
+/* ─── Glassmorphism ─────────────────────────────────── */
+.glass {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.88);
+}
+
+/* ─── Premium gradient buttons ─────────────────────── */
+.btn-primary {
+  background: linear-gradient(135deg, #047857 0%, #059669 55%, #10b981 100%);
+  box-shadow: var(--shadow-btn-green);
+  color: #fff;
+  border-radius: var(--radius-btn);
+  font-weight: 700;
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+.btn-primary:active {
+  box-shadow: var(--shadow-btn-green-sm);
+  transform: scale(0.97);
+}
+
+/* ─── Card surface ──────────────────────────────────── */
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.2s ease;
+}
+.card:active {
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* ─── Utilities ─────────────────────────────────────── */
+/* Hide scrollbar on pill rows */
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Horizontal card scroll with snap */
+.cards-scroll {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 0 12px 0;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.cards-scroll::-webkit-scrollbar { display: none; }
+.cards-scroll > * { scroll-snap-align: start; }
+
+/* Safe area for bottom nav */
+.pb-safe { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+
+/* Line clamp utility */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

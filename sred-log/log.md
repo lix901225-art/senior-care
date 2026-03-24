@@ -1,0 +1,82 @@
+# CareGo — SR&ED Research & Development Log
+## Fiscal Year 2026
+
+> This log documents all research and experimental development activities
+> for the CareGo project, in compliance with CRA SR&ED requirements.
+>
+> **Company:** [Your Company Name]
+> **Project:** CareGo — AI-Driven Multilingual Senior Life Support Platform
+> **CRA Project Code:** [To be assigned]
+> **Claim Period:** 2026
+
+---
+
+### Project Objective (SR&ED Summary)
+
+CareGo seeks to resolve technological uncertainties in:
+1. **Multi-source heterogeneous data aggregation** — Automatically scraping, normalizing, and merging senior activity data from 10+ disparate web sources (government sites, library systems, ActiveNet platforms, WordPress sites) with different structures, formats, and update frequencies.
+2. **Multilingual NLP for underserved languages** — Using AI models (local Qwen 32B, DeepSeek API) to translate community activity content into 7 languages including low-resource languages (Punjabi, Tagalog, Vietnamese) where training data is limited.
+3. **Real-time transit routing optimization for seniors** — Integrating Google Maps Directions API with senior-specific constraints (wheelchair accessibility, maximum walking distance, bus route preferences) to provide culturally-appropriate navigation in multiple languages.
+4. **Rule-based activity recommendation engine** — Developing algorithms that consider season, weather, user preferences, location proximity, accessibility needs, and cultural/language preferences to recommend appropriate activities for elderly users.
+5. **Browser-based speech recognition and translation** — Implementing real-time voice-to-voice translation using Web Speech API combined with AI translation, optimized for elderly users with accessibility requirements.
+
+---
+
+## Development Log
+
+| Date | Feature | Technical Description | R&D Nature |
+|------|---------|----------------------|------------|
+| 2026-03-21 | Multi-source scraper pipeline | Developed automated data pipeline to scrape senior care facility data from Google Maps Places API (New), BC Government databases, and community websites. Implemented deduplication engine using string similarity matching (>85% threshold) and address proximity. Technical challenge: different data sources use inconsistent naming conventions and address formats requiring fuzzy matching algorithms. | New algorithm — Data normalization & deduplication |
+| 2026-03-21 | Google Maps Places API (New) integration | Migrated from deprecated Places API to the new REST-based Places API v1. Implemented searchText endpoint with location bias, field masks, and pagination token handling. Technical uncertainty: API response format differs significantly from legacy API, requiring complete rewrite of data extraction logic. | Technical challenge — API migration |
+| 2026-03-21 | Prisma schema design for multilingual activities | Designed relational database schema supporting 7-language content storage, recurring event patterns (weekly/biweekly/monthly with day-of-week arrays), registration type classification, and data freshness tracking. Technical challenge: modeling recurring events that span multiple weeks while supporting efficient date-based queries. | New functionality — Database architecture |
+| 2026-03-21 | NestJS API with Haversine distance sorting | Built REST API that calculates distances between user location and activity venues using Haversine formula, then sorts results by proximity. Implemented server-side filtering by region, category, language, date, and price. Technical challenge: efficiently computing distances for 700+ venues per request without external API calls. | New algorithm — Geospatial computation |
+| 2026-03-21 | Google Maps Directions API transit integration | Integrated Google Maps Directions API to provide transit/walking/driving directions in Chinese. Parsed complex response structure to extract bus line numbers, stop counts, and transfer instructions. Technical challenge: translating transit step instructions into natural Chinese language while preserving accuracy. | New functionality — Transit routing |
+| 2026-03-21 | BiblioCommons event scraper | Developed scraper for BiblioCommons-powered library event systems (VPL, RPL). These are React SPAs that embed JSON data in script tags. Technical uncertainty: JSON structure varies between library systems and is undocumented, requiring reverse-engineering of the embedded state format. | Technical challenge — Undocumented API reverse-engineering |
+| 2026-03-21 | SUCCESS BC WordPress/JSON-LD scraper | Built scraper for WordPress sites using Tribe Events plugin. Extracted structured event data from JSON-LD schema embedded in HTML. Technical challenge: handling inconsistent event date formats and timezone conversions across different WordPress configurations. | Technical challenge — Data extraction |
+| 2026-03-21 | ActiveNet recreation platform scraper | Developed Playwright-based scraper for ActiveNet municipal recreation systems. These are JavaScript-rendered SPAs that require browser automation. Technical uncertainty: ActiveNet uses dynamic rendering with no public API, requiring Playwright to wait for content rendering and handle various page load states. | Technical challenge — Dynamic content scraping |
+| 2026-03-21 | AI-powered batch translation (DeepSeek) | Implemented batch translation pipeline using DeepSeek API (OpenAI-compatible) to translate 482 activity titles and descriptions from English to Simplified Chinese. Developed prompt engineering for senior-friendly language output. Technical challenge: maintaining translation quality for community-specific terminology (e.g., "Chair Yoga", "Drop-in", "55+") that doesn't have direct Chinese equivalents. | New algorithm — NLP prompt engineering |
+| 2026-03-21 | Activity category auto-classification | Developed rule-based text classification system using regular expressions to categorize activities into 12 types (tai_chi, fitness, dance, arts, music, etc.) from unstructured title and description text. Technical challenge: handling ambiguous classifications where activities span multiple categories. | New algorithm — Text classification |
+| 2026-03-21 | Senior content filtering | Built filtering system to distinguish senior-appropriate content from children's/family activities in library event data. Used keyword pattern matching with positive (senior, 55+, gentle) and negative (baby, toddler, LEGO) indicators. Technical uncertainty: some activities are ambiguous (e.g., "Family Stay and Play" could include grandparents). | New algorithm — Content relevance scoring |
+| 2026-03-22 | Phone verification auth system | Implemented phone number + SMS verification code authentication without passwords. Verification codes stored in database with 5-minute expiry and 60-second rate limiting. Technical design choice: using user ID as session token for simplicity in v1, with JWT migration planned. | New functionality — Passwordless authentication |
+| 2026-03-22 | Daily check-in with streak tracking | Built gamification system with daily check-in, consecutive streak calculation, and point accumulation. Streak logic handles timezone edge cases and gap detection. Technical challenge: ensuring accurate streak calculation across timezone boundaries (PST/PDT transitions). | New functionality — Gamification engine |
+| 2026-03-22 | React frontend with senior-first UX | Developed mobile-first React application with enforced minimum 18px font sizes, 48px touch targets, single-column layout, and high-contrast color scheme. Technical challenge: balancing accessibility requirements with information density — seniors need large text but also need to see enough information to make decisions. | New functionality — Accessible UI framework |
+| 2026-03-22 | Embedded Google Maps (no redirect) | Integrated @vis.gl/react-google-maps to display interactive maps within the app without redirecting to Google Maps. Shows venue markers, home location, and route visualization. Technical challenge: preventing map interactions from interfering with page scroll on mobile devices. | Technical challenge — Embedded map UX |
+| 2026-03-22 | Registration method display with phone scripts | Implemented 4-type registration display system: no-registration (direct attendance), phone (with Chinese call script generation), online (in-app link), in-person. Technical innovation: auto-generating Chinese phone scripts that elderly users can read aloud when calling to register. | New functionality — Assisted registration |
+| 2026-03-22 | Google Places API venue enrichment | Batch enrichment of 755 venues using Google Places API Place Details endpoint. Retrieved phone, website, opening hours, accessibility info, parking, ratings, and photos. Technical challenge: handling rate limits, 404 responses for closed venues, and inconsistent data availability across different place types. | Technical challenge — API data reconciliation |
+| 2026-03-22 | Multi-ethnic venue discovery | Expanded venue database to cover 8 ethnic communities (Chinese, Punjabi, Korean, Vietnamese, Filipino, Japanese, Persian, Indigenous) by searching for community-specific organizations, temples, and cultural centres. Technical challenge: identifying which organizations serve seniors vs. general population from limited metadata. | New functionality — Multicultural data coverage |
+| 2026-03-22 | Automated language tagging | Developed rule-based system to auto-detect and tag language services at venues based on organization names, types, and regional demographics (e.g., Richmond venues default to Chinese service availability). Technical uncertainty: inferring language services from name alone can be inaccurate. | New algorithm — Language service inference |
+| 2026-03-22 | Venue completeness scoring | Implemented 8-factor quality scoring system (0-100) for venues covering: coordinates, phone, website, hours, language services, accessibility, ratings, and photos. Used for sorting and quality control. | New algorithm — Data quality scoring |
+| 2026-03-22 | Outdoor activity data curation | Manually curated 16 outdoor activities across Greater Vancouver with precise GPS coordinates, seasonal availability, accessibility information, and bilingual descriptions. Technical challenge: determining senior-appropriate difficulty levels for outdoor venues. | New functionality — Curated content |
+| 2026-03-22 | Regional activity gap analysis & filling | Identified critical data gaps (Surrey 2→143, Burnaby 3→92 activities) and built targeted scrapers. Used Playwright for ActiveNet systems, Cheerio for HTML parsing, and known-program seeding for guaranteed coverage. Technical uncertainty: ActiveNet SPA rendering varies by municipality configuration. | Technical challenge — Heterogeneous platform scraping |
+| 2026-03-22 | Local Ollama multi-language translation | Implemented local translation pipeline using Qwen 2.5 14B model via Ollama to translate 482 activities into 5 additional languages (Cantonese, Punjabi, Korean, Tagalog, Vietnamese). Zero API cost. Technical uncertainty: translation quality for low-resource language pairs (English→Punjabi, English→Tagalog) using a primarily Chinese/English-trained model. | New algorithm — Local LLM multilingual NLP |
+| 2026-03-22 | Voice translation assistant | Built real-time voice-to-voice translation using Web Speech API (recognition + synthesis) combined with DeepSeek API translation. Supports Chinese↔English bidirectional translation. Technical challenge: handling speech recognition accuracy for elderly speakers with accents, and ensuring speech synthesis uses appropriate voice for target language. | New functionality — Accessible voice translation |
+| 2026-03-22 | Rule-based activity recommendation engine | Developed recommendation system using 4-layer rules: seasonal (cherry blossom in March/April), regional (user's home area), weather-based (outdoor vs indoor), and popularity (venue quality score). No external AI API calls — pure algorithmic logic. Technical uncertainty: determining optimal weighting between proximity, category preference, and seasonal relevance. | New algorithm — Recommendation engine |
+| 2026-03-22 | Activity participation tracking | Implemented activity engagement tracking that records when users navigate to an activity, awards points, and generates monthly statistics (activities joined, estimated distance walked, check-in days). Technical challenge: avoiding duplicate participation records while allowing repeated visits to the same activity on different days. | New functionality — Engagement analytics |
+| 2026-03-22 | Intelligent multilingual field resolution | Built language-aware content display system that dynamically selects the appropriate language field based on user preference with cascading fallbacks (e.g., Cantonese user: titleYue → titleZh → title). Supports 7 languages with graceful degradation. | New algorithm — Multilingual content resolution |
+| 2026-03-22 | OpenWeatherMap integration with caching | Implemented real weather API integration with 30-minute in-memory cache per lat/lng pair. Maps weather conditions to indoor/outdoor activity recommendations. Graceful fallback to deterministic mock data when API key is not configured. | New functionality — Weather-adaptive UX |
+| 2026-03-22 | Sudoku game engine for seniors | Built complete Sudoku puzzle generator using diagonal-box-first + backtracking algorithm. 3 difficulty levels with appropriate cell removal. Real-time validation, hint system, timer, and senior-friendly 44px cells with 24px numbers. Technical challenge: generating guaranteed-solvable puzzles efficiently in browser. | New algorithm — Puzzle generation |
+| 2026-03-22 | Chinese crossword puzzle system | Developed grid-based Chinese character crossword with 5 themed puzzle sets (daily life, food, nature, health, Vancouver). Technical challenge: rendering Chinese character input on a grid while handling IME (Input Method Editor) interactions on mobile browsers. | New functionality — Chinese language game |
+| 2026-03-22 | Klondike Solitaire for seniors | Implemented full Klondike Solitaire with tap-based interaction (no drag-and-drop, easier for elderly users). Card movement validation, foundation auto-stacking, stock cycling, and win detection. Large 62×100px cards with Unicode suit symbols. Technical challenge: optimizing card layout for small mobile screens while maintaining readability. | New functionality — Accessible card game |
+| 2026-03-22 | SR&ED research log automation | Created structured R&D documentation system tracking all development activities, technological uncertainties, and experimental approaches in CRA-compliant format for SR&ED tax credit claims. | Process — R&D documentation |
+| 2026-03-22 | Local LLM architecture (Ollama) | Established local AI infrastructure using Mac Mini + Ollama with Qwen 2.5 14B model for zero-cost AI operations. All translation, content generation, and future recommendation tasks run locally with no data leaving the device. Technical design: balancing model size (14B vs 32B) against inference speed for real-time applications. | New architecture — Local AI infrastructure |
+
+---
+
+### Hours & Cost Tracking
+
+| Month | Development Hours | API Costs | Infrastructure |
+|-------|-------------------|-----------|----------------|
+| March 2026 | ~80 hours | ~$24 (Google Maps + DeepSeek) | $0 (local Docker) |
+
+### Technology Stack (R&D Components)
+- **AI/NLP:** Qwen 2.5 (14B/32B local), DeepSeek API, Web Speech API
+- **Data Pipeline:** Playwright, Cheerio, Google Maps Places API (New)
+- **Backend:** NestJS, Prisma ORM, PostgreSQL
+- **Frontend:** React 19, TypeScript, Tailwind CSS, @vis.gl/react-google-maps
+- **Infrastructure:** Docker, Ollama (local LLM inference)
+
+### Key Technological Uncertainties (SR&ED Criteria)
+1. Can heterogeneous community activity data from 10+ sources be automatically normalized into a unified schema with >90% accuracy?
+2. Can a 14B parameter language model produce usable translations for low-resource languages (Punjabi, Tagalog) in a community activity context?
+3. Can browser-based speech recognition achieve sufficient accuracy for elderly Chinese speakers to enable practical voice translation?
+4. Can rule-based recommendations achieve user satisfaction comparable to ML-based systems for a senior demographic with limited interaction data?
