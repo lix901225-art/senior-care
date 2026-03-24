@@ -15,6 +15,13 @@
     "scrape:linkedin": "npx tsx src/scrapers/linkedin.ts",
     "merge": "npx tsx src/merge.ts",
     "report": "npx tsx src/report.ts",
+    "scrape:all": "npx tsx src/scrape-all-sources.ts",
+    "scrape:vpb": "npx tsx src/scrape-all-sources.ts --source vpb",
+    "scrape:vpl-new": "npx tsx src/scrape-all-sources.ts --source vpl",
+    "scrape:cov": "npx tsx src/scrape-all-sources.ts --source cov",
+    "scrape:burnaby": "npx tsx src/scrape-all-sources.ts --source burnaby",
+    "scrape:richmond": "npx tsx src/scrape-all-sources.ts --source richmond",
+    "scrape:eventbrite": "npx tsx src/scrape-all-sources.ts --source eventbrite",
     "db:push": "npx prisma db push",
     "db:generate": "npx prisma generate"
   },

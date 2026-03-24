@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { getVancouverTodayBounds } from '../utils/vancouver-time.js';
 
 @Injectable()
 export class FamilyService {
@@ -87,9 +88,8 @@ export class FamilyService {
       take: 5,
     });
 
-    // Today's checkin status
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    // Today's checkin status (Vancouver timezone)
+    const { startUTC: todayStart } = getVancouverTodayBounds();
     const todayCheckin = await this.prisma.checkin.findFirst({
       where: {
         userId: senior.id,

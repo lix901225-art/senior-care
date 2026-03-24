@@ -1,5 +1,6 @@
 import { Controller, Get, Query, BadRequestException } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service.js';
+import { getVancouverMonth, getVancouverDateString } from './utils/vancouver-time.js';
 
 interface WeatherCacheEntry {
   data: any;
@@ -68,8 +69,8 @@ export class AppController {
           // Store in cache
           weatherCache.set(cacheKey, { data: result, timestamp: Date.now() });
 
-          // Seasonal intelligence
-          const month = new Date().getMonth();
+          // Seasonal intelligence (Vancouver timezone)
+          const month = getVancouverMonth();
           const seasonal: any = {};
 
           if (month === 2 || month === 3) {
@@ -94,12 +95,10 @@ export class AppController {
       }
     }
 
-    // Mock fallback
-    const today = new Date();
-    const hash =
-      today.getFullYear() * 10000 +
-      (today.getMonth() + 1) * 100 +
-      today.getDate();
+    // Mock fallback (use Vancouver date for deterministic daily hash)
+    const todayStr = getVancouverDateString();
+    const [vy, vm, vd] = todayStr.split('-').map(Number);
+    const hash = vy * 10000 + vm * 100 + vd;
     const seed =
       Math.abs(hash + Math.floor(latNum * 100) + Math.floor(lngNum * 100)) % 3;
 
@@ -127,8 +126,8 @@ export class AppController {
       },
     ];
 
-    // Seasonal intelligence for mock fallback
-    const month = today.getMonth();
+    // Seasonal intelligence for mock fallback (Vancouver timezone)
+    const month = getVancouverMonth();
     const seasonal: any = {};
 
     if (month === 2 || month === 3) {

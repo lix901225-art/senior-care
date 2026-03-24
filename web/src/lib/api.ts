@@ -1,6 +1,7 @@
 import type {
   User, Activity, ActivitiesResponse, TransitResult, Weather, CheckinResult,
   ActivityVenue, RegistrationsResponse, ActivityComment, UserProfile, MyActivitiesResponse,
+  VenueWithActivities,
 } from '../types';
 
 const BASE = '/api';
@@ -222,6 +223,11 @@ export function getHomeDirections(fromLat: number, fromLng: number, toLat: numbe
 // Translation
 export function translateText(text: string, from: string, to: string) {
   return apiFetch<{ translation: string }>('POST', '/translate', { text, from, to });
+}
+
+// Grouped by venue (for Nearby page)
+export function getGroupedByVenue(params: Record<string, string>) {
+  return cachedFetch<VenueWithActivities[]>('GET', '/activities/grouped-by-venue', undefined, params);
 }
 
 // Recommendations

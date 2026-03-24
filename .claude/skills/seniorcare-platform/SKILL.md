@@ -1,40 +1,39 @@
 ---
-name: SeniorCareFinderBC Platform
-description: Determines current phase and enforces constraints for the senior care placement platform
+name: BrightCare Platform
+description: Determines current phase and enforces constraints for the BrightCare senior life support platform
 ---
 
-# SeniorCareFinderBC Platform Skill
+# BrightCare Platform Skill
 
 ## Phase Detection
 
-Check what exists to determine current phase:
+Check ~/apps/senior-care/ to determine current state:
 
-- `scraper/` exists + `api/` empty → Phase 1 (Data Acquisition)
-- `api/src/` exists + `web/` empty → Phase 2 (Core Platform)
-- `api/src/` + `web/src/` exist → Phase 3+ (Full Platform)
+- scraper/src/scrape-activities.ts exists → Data pipeline built
+- api/src/activities/ exists → API built
+- web/src/pages/Home.tsx exists → Frontend built
+- web/src/pages/ChatRoom.tsx exists → Phase 2 (online entertainment)
 
-## Phase 1 Constraints (Current)
+## Two Core Features
 
-- Focus on scraper pipeline completeness
-- Ensure all 7 data sources are functional
-- Database must be populated before moving to Phase 2
-- DO NOT build API or frontend yet
+1. **线下活动**: 找活动 → 了解活动 → 导航过去 → 安全回家
+2. **线上娱乐**: 聊天室 + 游戏（第二版）
 
-## Phase 2 Constraints
+## Current State (2026-03-22)
 
-- API must serve facility data from scraper database
-- Family request → AI match → 3 recommendations pipeline
-- Frontend must show comparison cards for 3 facilities
-- Selection flow must track which facility was chosen
-
-## Revenue Flow (All Phases)
-
-Every feature must optimize for: Family Request → 3 Recommendations → Sign Contract → Earn Fee
+- ✅ Data: 205 activities, 594 venues, 100% Chinese translation
+- ✅ API: activities, venues, transit directions, sessions
+- ✅ Frontend: Home page, Activity detail, embedded map, transit
+- ⏳ Next: more data sources, phone login, AI recommendations, voice translation
 
 ## Hard Rules
 
-- DO NOT touch ~/apps/dashboard or ~/apps/api
+- Port 3002 for API (NOT 3001, taken by daycare Docker)
+- Port 5174 for frontend
+- Port 5434 for PostgreSQL
+- DO NOT touch ~/apps/api, ~/apps/web, ~/apps/dashboard
 - DO NOT share database with daycare project
-- All prices in CAD
-- BC English spelling (centre, licence)
-- Chinese community signals are a key differentiator — never deprioritize
+- Default language: Chinese (zh)
+- Senior-friendly UI: 18px+ text, 48px+ touch targets, single column, high contrast
+- Alert user before incurring API costs
+- No video/voice calls, no mahjong, no chess, no medical advice

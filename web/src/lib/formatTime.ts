@@ -85,6 +85,52 @@ export function formatActivityTimeRange(
   return end ? `${start} - ${end}` : start;
 }
 
+/**
+ * Get current hour (0-23) in Vancouver timezone.
+ * Use this instead of new Date().getHours() for greeting logic etc.
+ */
+export function getVancouverHour(): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: VANCOUVER_TZ,
+    hour: 'numeric',
+    hour12: false,
+  }).formatToParts(new Date());
+  return parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10);
+}
+
+/**
+ * Get current date string (YYYY-MM-DD) in Vancouver timezone.
+ * Use this instead of format(new Date(), 'yyyy-MM-dd') for API date params.
+ */
+export function getVancouverDateStr(): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: VANCOUVER_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/**
+ * Get year/month/day numbers in Vancouver timezone for a given Date.
+ * Use this instead of getFullYear()/getMonth()/getDate() for calendar comparisons.
+ */
+export function getVancouverDateParts(date: Date = new Date()): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: VANCOUVER_TZ,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(date);
+  return {
+    year: parseInt(parts.find((p) => p.type === 'year')?.value ?? '0', 10),
+    month: parseInt(parts.find((p) => p.type === 'month')?.value ?? '0', 10),
+    day: parseInt(parts.find((p) => p.type === 'day')?.value ?? '0', 10),
+  };
+}
+
 // Convert English day names to localized display
 const DAY_MAP_ZH: Record<string, string> = {
   monday: '周一', tuesday: '周二', wednesday: '周三',

@@ -1,6 +1,11 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Region } from '@prisma/client';
+import {
+  getVancouverTodayBounds,
+  getVancouverDateString,
+  getVancouverDayBounds,
+} from '../utils/vancouver-time.js';
 
 @Injectable()
 export class CheckinService {
@@ -12,11 +17,8 @@ export class CheckinService {
       throw new BadRequestException('用户不存在');
     }
 
-    // Check if already checked in today
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    // Check if already checked in today (Vancouver timezone)
+    const { startUTC: todayStart, endUTC: todayEnd } = getVancouverTodayBounds();
 
     const existing = await this.prisma.checkin.findFirst({
       where: {
@@ -33,15 +35,16 @@ export class CheckinService {
       };
     }
 
-    // Calculate streak
+    // Calculate streak using Vancouver dates
     let newStreak = 1;
     if (user.lastCheckinAt) {
-      const lastCheckin = new Date(user.lastCheckinAt);
-      lastCheckin.setHours(0, 0, 0, 0);
-      const yesterday = new Date(todayStart);
-      yesterday.setDate(yesterday.getDate() - 1);
+      // Get yesterday's bounds in Vancouver timezone
+      const yesterdayDate = new Date(todayStart.getTime() - 1000); // 1s before today's Vancouver midnight
+      const yesterdayStr = getVancouverDateString(yesterdayDate);
+      const { startUTC: yesterdayStart, endUTC: yesterdayEnd } = getVancouverDayBounds(yesterdayStr);
 
-      if (lastCheckin.getTime() === yesterday.getTime()) {
+      const lastCheckinTime = new Date(user.lastCheckinAt).getTime();
+      if (lastCheckinTime >= yesterdayStart.getTime() && lastCheckinTime <= yesterdayEnd.getTime()) {
         newStreak = user.streak + 1;
       }
     }

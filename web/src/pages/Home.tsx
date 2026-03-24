@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { format } from 'date-fns';
 import type { User, Activity, Weather, CheckinResult } from '../types';
 import { getMyStats, getWeather, checkin, updateMe, getActivities } from '../lib/api';
+import { getVancouverHour, getVancouverDateStr, getVancouverDateParts } from '../lib/formatTime';
 
 interface Props {
   user: User;
@@ -26,7 +26,7 @@ const CATEGORIES = [
 ];
 
 function getTimeGreeting(isZh: boolean, name?: string | null): string {
-  const hour = new Date().getHours();
+  const hour = getVancouverHour();
   const prefix = isZh
     ? (hour >= 5 && hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好')
     : (hour >= 5 && hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
@@ -46,15 +46,15 @@ export default function Home({ user, onUserUpdate }: Props) {
   const [showConfetti, setShowConfetti] = useState(false);
   const [statsLoading, setStatsLoading] = useState(true);
 
-  // Check if already checked in today
+  // Check if already checked in today (Vancouver timezone)
   useEffect(() => {
     if (user.lastCheckinAt) {
-      const lastCheckin = new Date(user.lastCheckinAt);
-      const today = new Date();
+      const lastCheckin = getVancouverDateParts(new Date(user.lastCheckinAt));
+      const today = getVancouverDateParts();
       if (
-        lastCheckin.getFullYear() === today.getFullYear() &&
-        lastCheckin.getMonth() === today.getMonth() &&
-        lastCheckin.getDate() === today.getDate()
+        lastCheckin.year === today.year &&
+        lastCheckin.month === today.month &&
+        lastCheckin.day === today.day
       ) {
         setCheckinDone(true);
       }
@@ -87,7 +87,7 @@ export default function Home({ user, onUserUpdate }: Props) {
       userCreatedOnly: 'true',
       limit: '4',
       page: '1',
-      date: format(new Date(), 'yyyy-MM-dd'),
+      date: getVancouverDateStr(),
     };
     if (user.homeLatitude && user.homeLongitude) {
       params.lat = String(user.homeLatitude);

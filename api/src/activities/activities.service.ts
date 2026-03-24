@@ -2,6 +2,12 @@ import { Injectable, BadRequestException, NotFoundException, ConflictException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FilterActivitiesDto } from './dto/filter-activities.dto.js';
 import { haversineKm } from '../utils/haversine.js';
+import {
+  getVancouverDayBounds,
+  getVancouverHour,
+  getVancouverMonth,
+  getVancouverMonthStart,
+} from '../utils/vancouver-time.js';
 
 // Keywords that indicate family/children activities — not for seniors
 const FAMILY_KEYWORDS_ZH = ['亲子', '幼儿', '宝宝', '儿童', '婴儿', '积木', '家庭故事', '学龄前', '少儿', '育儿', '妈妈', '产后', '训练营', '升学', '宝可梦', '机器人编程'];
@@ -59,19 +65,12 @@ export class ActivitiesService {
       const andConditions: any[] = [];
 
       if (date) {
-        // Parse date as local midnight (not UTC midnight) to get correct day-of-week
-        const targetDate = new Date(date + 'T00:00:00');
-        const startOfDay = new Date(targetDate);
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(targetDate);
-        endOfDay.setHours(23, 59, 59, 999);
-
-        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const dayOfWeek = dayNames[targetDate.getDay()];
+        // Compute UTC bounds for the full Vancouver calendar day
+        const { startUTC, endUTC, dayOfWeek } = getVancouverDayBounds(date);
 
         andConditions.push({
           OR: [
-            { startTime: { gte: startOfDay, lte: endOfDay } },
+            { startTime: { gte: startUTC, lte: endUTC } },
             { isRecurring: true, recurringDays: { has: dayOfWeek } },
           ],
         });
@@ -515,6 +514,75 @@ export class ActivitiesService {
   }
 
   // ============================
+  // Grouped-by-venue query
+  // ============================
+  async getGroupedByVenue(lat?: number, lng?: number, date?: string, isFree?: boolean, radius = 15) {
+    const where: any = { isActive: true, isAppropriateForSeniors: true, venueId: { not: null } };
+
+    if (isFree !== undefined) {
+      where.isFree = isFree;
+    }
+
+    if (date) {
+      const { startUTC, endUTC, dayOfWeek } = getVancouverDayBounds(date);
+      where.OR = [
+        { startTime: { gte: startUTC, lte: endUTC } },
+        { isRecurring: true, recurringDays: { has: dayOfWeek } },
+      ];
+    }
+
+    const activities = await this.prisma.activity.findMany({
+      where,
+      include: {
+        venue: true,
+        _count: { select: { registrations: true } },
+      },
+      orderBy: { startTime: 'asc' },
+    });
+
+    // Filter family activities and add distance
+    let results = activities
+      .filter((a) => !isFamilyActivity(a.title, a.titleZh))
+      .map((a) => {
+        const result: any = { ...a, registrationCount: a._count.registrations };
+        if (lat !== undefined && lng !== undefined && a.venue) {
+          result.distance = Math.round(haversineKm(lat, lng, a.venue.latitude, a.venue.longitude) * 10) / 10;
+          result.estimatedWalkMinutes = Math.round(result.distance * 12);
+        }
+        return result;
+      });
+
+    // Filter by radius
+    if (lat !== undefined && lng !== undefined) {
+      results = results.filter((r) => r.distance == null || r.distance <= radius);
+    }
+
+    // Group by venueId
+    const venueMap = new Map<string, { venue: any; activities: any[]; distance?: number; estimatedWalkMinutes?: number }>();
+
+    for (const activity of results) {
+      if (!activity.venueId || !activity.venue) continue;
+      if (!venueMap.has(activity.venueId)) {
+        venueMap.set(activity.venueId, {
+          venue: activity.venue,
+          activities: [],
+          distance: activity.distance,
+          estimatedWalkMinutes: activity.estimatedWalkMinutes,
+        });
+      }
+      venueMap.get(activity.venueId)!.activities.push(activity);
+    }
+
+    // Convert to array and sort by distance
+    const groups = Array.from(venueMap.values());
+    if (lat !== undefined && lng !== undefined) {
+      groups.sort((a, b) => (a.distance ?? 999) - (b.distance ?? 999));
+    }
+
+    return groups;
+  }
+
+  // ============================
   // AI Recommendation with caching
   // ============================
   private recommendationCache: Map<string, { data: any[]; timestamp: number }> = new Map();
@@ -528,10 +596,38 @@ export class ActivitiesService {
     const userLang = language || user?.language || 'zh';
     const userRegion = user?.region || '';
 
-    // Cache key based on location + language + time bucket (30 min)
+    // Fetch user's visit history for smart rotation
+    const visitedVenueIds = new Set<string>();
+    const recentCategories = new Set<string>();
+
+    if (user) {
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const recentParticipations = await this.prisma.activityParticipation.findMany({
+        where: { userId: user.id, joinedAt: { gte: thirtyDaysAgo } },
+        select: { activityId: true },
+      });
+
+      if (recentParticipations.length > 0) {
+        const activityIds = recentParticipations.map((p) => p.activityId);
+        const participatedActivities = await this.prisma.activity.findMany({
+          where: { id: { in: activityIds } },
+          select: { id: true, venueId: true, category: true },
+        });
+        for (const a of participatedActivities) {
+          if (a.venueId) visitedVenueIds.add(a.venueId);
+          recentCategories.add(a.category);
+        }
+      }
+    }
+
+    // Cache key: location + language + 30-min bucket + day (for daily rotation) + user (for personalization)
     const timeBucket = Math.floor(Date.now() / this.CACHE_TTL_MS);
+    const day = new Date().getDay();
     const locKey = lat && lng ? `${Math.round(lat * 100)}_${Math.round(lng * 100)}` : 'noLoc';
-    const cacheKey = `${locKey}_${userLang}_${userRegion}_${timeBucket}`;
+    const userSuffix = user ? `_u${user.id.slice(-6)}` : '';
+    const cacheKey = `${locKey}_${userLang}_${userRegion}_${timeBucket}_d${day}${userSuffix}`;
 
     // Check cache
     const cached = this.recommendationCache.get(cacheKey);
@@ -575,7 +671,7 @@ export class ActivitiesService {
     candidates = candidates.filter((a) => seniorAppropriateCategories.includes(a.category));
 
     // Pre-score for AI input (pick top 20 candidates for AI)
-    const preScored = this.preScoreCandidates(candidates, lat, lng, userLang);
+    const preScored = this.preScoreCandidates(candidates, lat, lng, userLang, visitedVenueIds, recentCategories);
     const top20 = preScored.slice(0, 20);
 
     // Try Qwen AI first, then DeepSeek fallback, then rule-based
@@ -618,11 +714,36 @@ export class ActivitiesService {
     return recommended;
   }
 
-  private preScoreCandidates(candidates: any[], lat?: number, lng?: number, userLang?: string): any[] {
-    const now = new Date();
-    const month = now.getMonth();
+  private preScoreCandidates(
+    candidates: any[],
+    lat?: number,
+    lng?: number,
+    userLang?: string,
+    visitedVenueIds?: Set<string>,
+    recentCategories?: Set<string>,
+  ): any[] {
+    const month = getVancouverMonth();
+    const hour = getVancouverHour();
     const isOutdoorSeason = month >= 2 && month <= 8;
     const seniorCategories = ['tai_chi', 'fitness', 'dance', 'health', 'social', 'arts', 'music', 'games', 'education', 'cooking', 'language'];
+
+    // Time-of-day category preference
+    const morningCategories = ['tai_chi', 'fitness', 'health'];
+    const afternoonCategories = ['social', 'games', 'education', 'cooking'];
+    const eveningCategories = ['arts', 'music', 'language'];
+
+    // Day-of-week rotation: different category mixes per day for variety
+    const dayOfWeek = new Date().getDay(); // 0=Sun ... 6=Sat
+    const dayPriorityMap: Record<number, string[]> = {
+      0: ['tai_chi', 'social', 'music'],       // Sunday — relaxed
+      1: ['tai_chi', 'fitness', 'health'],     // Monday — active start
+      2: ['fitness', 'arts', 'education'],     // Tuesday — creative
+      3: ['dance', 'games', 'cooking'],        // Wednesday — fun
+      4: ['health', 'language', 'tai_chi'],    // Thursday — mind & body
+      5: ['social', 'music', 'fitness'],       // Friday — social
+      6: ['arts', 'dance', 'health'],          // Saturday — culture
+    };
+    const dayPriority = dayPriorityMap[dayOfWeek] || [];
 
     const scored = candidates.map((a: any) => {
       let score = 0;
@@ -635,6 +756,24 @@ export class ActivitiesService {
       if (isOutdoorSeason && ['tai_chi', 'fitness'].includes(a.category)) score += 10;
       if (!isOutdoorSeason && ['arts', 'music', 'games', 'social'].includes(a.category)) score += 10;
       if (a.venue?.googleRating && a.venue.googleRating >= 4) score += 5;
+
+      // Time-of-day weighting
+      if (hour >= 6 && hour < 12 && morningCategories.includes(a.category)) score += 8;
+      if (hour >= 12 && hour < 18 && afternoonCategories.includes(a.category)) score += 8;
+      if (hour >= 18 && hour < 23 && eveningCategories.includes(a.category)) score += 8;
+
+      // Day-of-week rotation bonus
+      if (dayPriority.includes(a.category)) score += 12;
+
+      // Freshness: boost unseen venues (+15) or penalize visited ones (-8)
+      if (visitedVenueIds && a.venueId) {
+        if (!visitedVenueIds.has(a.venueId)) score += 15;
+        else score -= 8;
+      }
+
+      // Freshness: small penalty for categories done recently (encourage variety)
+      if (recentCategories && recentCategories.has(a.category)) score -= 5;
+
       return { ...a, _score: score };
     });
     scored.sort((a: any, b: any) => b._score - a._score);
@@ -662,12 +801,11 @@ export class ActivitiesService {
   ): Promise<{ id: string; reason: string }[] | null> {
     const OLLAMA_URL = 'http://localhost:11434/api/generate';
 
-    // Build weather-aware context
-    const now = new Date();
-    const hour = now.getHours();
-    const month = now.getMonth();
+    // Build weather-aware context (Vancouver timezone)
+    const hour = getVancouverHour();
+    const month = getVancouverMonth();
     const timeOfDay = hour < 12 ? '上午' : hour < 18 ? '下午' : '晚上';
-    const monthName = new Date().toLocaleString('zh-CN', { month: 'long' });
+    const monthName = new Intl.DateTimeFormat('zh-CN', { month: 'long', timeZone: 'America/Vancouver' }).format(new Date());
     const isOutdoorSeason = month >= 2 && month <= 8;
 
     const activityList = candidates
@@ -742,8 +880,7 @@ ID|一句话推荐理由
     if (!DEEPSEEK_KEY) return null;
 
     const DEEPSEEK_URL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
-    const now = new Date();
-    const month = now.getMonth();
+    const month = getVancouverMonth();
     const isOutdoorSeason = month >= 2 && month <= 8;
 
     const LANG_NAMES: Record<string, string> = {
@@ -894,9 +1031,8 @@ ID|一句话推荐理由
       throw new BadRequestException('用户不存在');
     }
 
-    // Get start of current month
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    // Get start of current month in Vancouver timezone
+    const monthStart = getVancouverMonthStart();
 
     // Count monthly participations
     const monthlyParticipations =

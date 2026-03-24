@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { getVancouverTodayBounds } from '../utils/vancouver-time.js';
 
 @Injectable()
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getStats() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const { startUTC: today } = getVancouverTodayBounds();
 
     const [totalUsers, totalActivities, totalVenues, todayCheckins] =
       await Promise.all([

@@ -49,6 +49,21 @@ export class ActivitiesController {
     return this.activitiesService.getMyActivities(token);
   }
 
+  @Get('grouped-by-venue')
+  async getGroupedByVenue(
+    @Query('lat') latStr?: string,
+    @Query('lng') lngStr?: string,
+    @Query('date') date?: string,
+    @Query('isFree') isFreeStr?: string,
+    @Query('radius') radiusStr?: string,
+  ) {
+    const lat = latStr ? parseFloat(latStr) : undefined;
+    const lng = lngStr ? parseFloat(lngStr) : undefined;
+    const isFree = isFreeStr === 'true' ? true : isFreeStr === 'false' ? false : undefined;
+    const radius = radiusStr ? parseFloat(radiusStr) : 15;
+    return this.activitiesService.getGroupedByVenue(lat, lng, date, isFree, radius);
+  }
+
   @Get()
   async findAll(@Query() filters: FilterActivitiesDto) {
     return this.activitiesService.findAll(filters);

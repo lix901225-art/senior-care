@@ -118,6 +118,13 @@ export interface CheckinResult {
   streak: number;
 }
 
+export interface VenueWithActivities {
+  venue: ActivityVenue;
+  activities: Activity[];
+  distance?: number;
+  estimatedWalkMinutes?: number;
+}
+
 export interface ActivitiesResponse {
   data: Activity[];
   meta: {
