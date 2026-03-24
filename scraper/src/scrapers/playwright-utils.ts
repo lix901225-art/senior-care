@@ -114,7 +114,11 @@ export async function fetchWithPlaywright(
 
     // Extra wait for JS rendering
     if (waitMs > 0) {
-      await page.waitForTimeout(waitMs);
+      try {
+        await page.waitForTimeout(waitMs);
+      } catch {
+        // Page may have been closed/redirected — that's fine
+      }
     }
 
     return await page.content();
