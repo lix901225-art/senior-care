@@ -102,7 +102,11 @@
     "directAttendSub": "ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਦੀ ਲੋੜ ਨਹੀਂ, ਬੱਸ ਆ ਜਾਓ",
     "callNow": "ਹੁਣੇ ਕਾਲ ਕਰੋ",
     "onlineRegButton": "ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਪੰਨੇ ਤੇ ਜਾਓ",
-    "inPersonRegText": "ਥਾਂ ਤੇ ਜਾ ਕੇ ਰਜਿਸਟਰ ਕਰੋ"
+    "inPersonRegText": "ਥਾਂ ਤੇ ਜਾ ਕੇ ਰਜਿਸਟਰ ਕਰੋ",
+    "timeTbd": "ਸਮਾਂ ਤੈਅ ਨਹੀਂ",
+    "allDay": "ਸਾਰਾ ਦਿਨ",
+    "activityTime": "ਸਮਾਂ",
+    "everyWeekAt": "ਹਰ {{days}} ਨੂੰ {{time}}"
   },
   "activities": {
     "allRegions": "ਸਭ ਖੇਤਰ",
@@ -191,9 +195,13 @@
   },
   "nav": {
     "home": "ਹੋਮ",
+    "nearby": "ਨੇੜੇ",
+    "recommended": "ਤੁਹਾਡੇ ਲਈ",
     "activities": "ਗਤੀਵਿਧੀਆਂ",
     "entertainment": "ਮਨੋਰੰਜਨ",
-    "profile": "ਮੇਰਾ"
+    "profile": "ਮੇਰਾ",
+    "sos": "ਐਮਰਜੈਂਸੀ",
+    "goHome": "ਘਰ ਜਾਓ"
   },
   "regions": {
     "Vancouver": "ਵੈਨਕੂਵਰ",

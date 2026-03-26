@@ -54,7 +54,9 @@ export default function VenueCard({ group, isZh }: Props) {
       ? `${Math.round(distance * 1000)}m`
       : `${distance.toFixed(1)}km`
     : null;
-  const walkStr = estimatedWalkMinutes ? `步行约${estimatedWalkMinutes}分钟` : null;
+  const walkStr = estimatedWalkMinutes
+    ? (isZh ? `步行约${estimatedWalkMinutes}分钟` : `~${estimatedWalkMinutes} min walk`)
+    : null;
 
   return (
     <div className="bg-white rounded-3xl shadow-md overflow-hidden">

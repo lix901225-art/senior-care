@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { User, Activity, Weather, CheckinResult } from '../types';
 import { getMyStats, getWeather, checkin, updateMe, getActivities } from '../lib/api';
 import { getVancouverHour, getVancouverDateStr, getVancouverDateParts } from '../lib/formatTime';
+import { getSavedActivities, unsaveActivity } from '../lib/savedActivities';
 
 const CATEGORY_EMOJI: Record<string, string> = {
   tai_chi: '🧘', dance: '💃', fitness: '🏃', outdoor: '🌸',
@@ -17,18 +18,18 @@ interface Props {
 }
 
 const CATEGORIES = [
-  { key: 'tai_chi',   emoji: '🧘', labelZh: '太极',   labelEn: 'Tai Chi',   color: 'from-teal-400 to-cyan-500' },
-  { key: 'fitness',   emoji: '🏃', labelZh: '健身',   labelEn: 'Fitness',   color: 'from-orange-400 to-red-500' },
-  { key: 'dance',     emoji: '💃', labelZh: '舞蹈',   labelEn: 'Dance',     color: 'from-pink-400 to-rose-500' },
-  { key: 'social',    emoji: '☕', labelZh: '社交',   labelEn: 'Social',    color: 'from-amber-400 to-yellow-500' },
-  { key: 'arts',      emoji: '🎨', labelZh: '手工',   labelEn: 'Arts',      color: 'from-purple-400 to-violet-500' },
-  { key: 'music',     emoji: '🎵', labelZh: '音乐',   labelEn: 'Music',     color: 'from-blue-400 to-indigo-500' },
-  { key: 'health',    emoji: '❤️', labelZh: '健康',   labelEn: 'Health',    color: 'from-red-400 to-rose-600' },
-  { key: 'cooking',   emoji: '🍳', labelZh: '烹饪',   labelEn: 'Cooking',   color: 'from-lime-400 to-green-500' },
-  { key: 'games',     emoji: '♟️', labelZh: '棋牌',   labelEn: 'Games',     color: 'from-cyan-400 to-sky-500' },
-  { key: 'language',  emoji: '📚', labelZh: '语言',   labelEn: 'Language',  color: 'from-violet-400 to-purple-600' },
-  { key: 'education', emoji: '📖', labelZh: '讲座',   labelEn: 'Talks',     color: 'from-sky-400 to-blue-600' },
-  { key: 'other',     emoji: '📌', labelZh: '其他',   labelEn: 'Other',     color: 'from-gray-400 to-slate-500' },
+  { key: 'tai_chi',   emoji: '🧘', labelZh: '太极',   labelEn: 'Tai Chi',   bg: '#E6F7F5', textColor: '#0F766E' },
+  { key: 'fitness',   emoji: '🏃', labelZh: '健身',   labelEn: 'Fitness',   bg: '#FEF3EB', textColor: '#C05C10' },
+  { key: 'dance',     emoji: '💃', labelZh: '舞蹈',   labelEn: 'Dance',     bg: '#FDF2F8', textColor: '#9D174D' },
+  { key: 'social',    emoji: '☕', labelZh: '社交',   labelEn: 'Social',    bg: '#FFFBEB', textColor: '#92400E' },
+  { key: 'arts',      emoji: '🎨', labelZh: '手工',   labelEn: 'Arts',      bg: '#F5F3FF', textColor: '#5B21B6' },
+  { key: 'music',     emoji: '🎵', labelZh: '音乐',   labelEn: 'Music',     bg: '#EFF6FF', textColor: '#1E40AF' },
+  { key: 'health',    emoji: '❤️', labelZh: '健康',   labelEn: 'Health',    bg: '#FFF1F2', textColor: '#9F1239' },
+  { key: 'cooking',   emoji: '🍳', labelZh: '烹饪',   labelEn: 'Cooking',   bg: '#F0FDF4', textColor: '#14532D' },
+  { key: 'games',     emoji: '♟️', labelZh: '棋牌',   labelEn: 'Games',     bg: '#EEF2FF', textColor: '#3730A3' },
+  { key: 'language',  emoji: '📚', labelZh: '语言',   labelEn: 'Language',  bg: '#ECFEFF', textColor: '#155E75' },
+  { key: 'education', emoji: '📖', labelZh: '讲座',   labelEn: 'Talks',     bg: '#F0F9FF', textColor: '#0C4A6E' },
+  { key: 'other',     emoji: '📌', labelZh: '其他',   labelEn: 'Other',     bg: '#F8FAFC', textColor: '#475569' },
 ];
 
 function getTimeGreeting(isZh: boolean, name?: string | null): string {
@@ -47,6 +48,7 @@ export default function Home({ user, onUserUpdate }: Props) {
   const [recentActivities, setRecentActivities] = useState<{ activityId: string; title: string; joinedAt: string }[]>([]);
   const [userActivities, setUserActivities] = useState<Activity[]>([]);
   const [nearbyActivities, setNearbyActivities] = useState<Activity[]>([]);
+  const [myActivities, setMyActivities] = useState(() => getSavedActivities());
   const [weather, setWeather] = useState<Weather | null>(null);
   const [checkinDone, setCheckinDone] = useState(false);
   const [_checkinResult, setCheckinResult] = useState<CheckinResult | null>(null);
@@ -198,8 +200,8 @@ export default function Home({ user, onUserUpdate }: Props) {
               border: '1.5px solid #a7f3d0',
               minHeight: 72,
             } : {
-              background: 'linear-gradient(135deg, #047857 0%, #059669 45%, #10b981 80%, #34d399 100%)',
-              boxShadow: '0 6px 24px rgba(5,150,105,0.35)',
+              background: 'linear-gradient(135deg, #065f46 0%, #047857 55%, #059669 100%)',
+              boxShadow: '0 4px 18px rgba(5,150,105,0.22)',
               minHeight: 72,
             }}
           >
@@ -213,16 +215,16 @@ export default function Home({ user, onUserUpdate }: Props) {
               <div>
                 {checkinDone ? (
                   <>
-                    <div className="text-[18px] font-bold text-emerald-700">今日已签到</div>
+                    <div className="text-[18px] font-bold text-emerald-700">{isZh ? '今日已签到' : 'Checked in today'}</div>
                     <div className="text-[15px] text-emerald-600">
-                      🔥 连续 {user.streak || 1} 天 · {user.points} 积分
+                      🔥 {isZh ? `连续 ${user.streak || 1} 天 · ${user.points ?? 0} 积分` : `${user.streak || 1} day streak · ${user.points ?? 0} pts`}
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="text-[20px] font-black text-white">点击签到，每天送积分！</div>
+                    <div className="text-[20px] font-black text-white">{isZh ? '点击签到，每天送积分！' : 'Check in daily for points!'}</div>
                     <div className="text-[15px] text-emerald-100">
-                      连续 {user.streak || 0} 天 · 共 {user.points} 积分
+                      {isZh ? `连续 ${user.streak || 0} 天 · 共 ${user.points ?? 0} 积分` : `${user.streak || 0} day streak · ${user.points ?? 0} pts`}
                     </div>
                   </>
                 )}
@@ -234,16 +236,70 @@ export default function Home({ user, onUserUpdate }: Props) {
 
       <div className="max-w-[640px] mx-auto px-4 pt-5 space-y-6">
 
+        {/* ─── MY ACTIVITIES ─── */}
+        {myActivities.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[20px] font-bold text-gray-900">
+                📅 {isZh ? '我要去的活动' : 'My Activities'}
+              </h2>
+              <span className="text-[14px] text-gray-400">{myActivities.length} {isZh ? '个' : ''}</span>
+            </div>
+            <div className="space-y-2">
+              {myActivities.map((a) => {
+                const title = isZh ? (a.titleZh || a.title) : a.title;
+                const venueName = isZh ? (a.venueNameZh || a.venueName) : a.venueName;
+                const emoji = CATEGORY_EMOJI[a.category] || '📌';
+                const startDate = new Date(a.startTime);
+                const timeStr = startDate.toLocaleString(isZh ? 'zh-CN' : 'en-CA', {
+                  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                });
+                return (
+                  <div
+                    key={a.id}
+                    className="bg-white rounded-2xl flex items-center gap-3 px-4 py-3"
+                    style={{ boxShadow: 'var(--shadow-card)' }}
+                  >
+                    <button
+                      onClick={() => navigate(`/activities/${a.id}`)}
+                      className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-[22px] shrink-0"
+                    >
+                      {emoji}
+                    </button>
+                    <button
+                      onClick={() => navigate(`/activities/${a.id}`)}
+                      className="flex-1 text-left min-w-0"
+                    >
+                      <div className="text-[16px] font-bold text-gray-900 truncate">{title}</div>
+                      <div className="text-[13px] text-gray-500 truncate">{timeStr}{venueName ? ` · ${venueName}` : ''}</div>
+                    </button>
+                    <button
+                      onClick={() => {
+                        unsaveActivity(a.id);
+                        setMyActivities(getSavedActivities());
+                      }}
+                      className="shrink-0 text-[14px] text-gray-400 px-3 py-2 rounded-xl active:bg-gray-100"
+                      style={{ minHeight: 44 }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* ─── CREATE ACTIVITY BANNER ─── */}
         <button
           onClick={() => navigate('/activities/create')}
           className="w-full rounded-2xl p-5 flex items-center gap-4 active:scale-[0.98] transition-all text-left"
-          style={{ background: 'linear-gradient(135deg, #1d4ed8 0%, #4f46e5 50%, #7c3aed 100%)', boxShadow: '0 6px 24px rgba(79,70,229,0.30)', minHeight: 80 }}
+          style={{ background: 'linear-gradient(135deg, #1e3a5f 0%, #1d4ed8 60%, #2563eb 100%)', boxShadow: '0 4px 18px rgba(29,78,216,0.20)', minHeight: 80 }}
         >
           <span className="text-[44px]">✏️</span>
           <div>
-            <div className="text-[20px] font-black text-white">发起一个活动</div>
-            <div className="text-[15px] text-blue-100">邀请附近朋友一起参加</div>
+            <div className="text-[20px] font-black text-white">{isZh ? '发起一个活动' : 'Create an Event'}</div>
+            <div className="text-[15px] text-blue-100">{isZh ? '邀请附近朋友一起参加' : 'Invite friends nearby'}</div>
           </div>
           <span className="ml-auto text-white text-[24px]">→</span>
         </button>
@@ -259,19 +315,19 @@ export default function Home({ user, onUserUpdate }: Props) {
               className="text-[15px] text-emerald-600 font-semibold"
               style={{ minHeight: 44 }}
             >
-              全部 →
+              {isZh ? '全部 →' : 'All →'}
             </button>
           </div>
           <div className="grid grid-cols-4 gap-3">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat.key}
-                onClick={() => navigate(`/nearby?category=${cat.key}`)}
-                className={`flex flex-col items-center gap-1.5 bg-gradient-to-br ${cat.color} rounded-2xl py-3 px-2 active:scale-95 transition-transform shadow-sm`}
-                style={{ minHeight: 86 }}
+                onClick={() => navigate(`/activities?category=${cat.key}`)}
+                className="flex flex-col items-center gap-1.5 rounded-2xl py-3 px-2 active:scale-95 transition-transform"
+                style={{ minHeight: 86, background: cat.bg, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}
               >
                 <span className="text-[32px] leading-none">{cat.emoji}</span>
-                <span className="text-[13px] font-bold text-white text-center leading-tight">
+                <span className="text-[13px] font-bold text-center leading-tight" style={{ color: cat.textColor }}>
                   {isZh ? cat.labelZh : cat.labelEn}
                 </span>
               </button>
@@ -341,8 +397,8 @@ export default function Home({ user, onUserUpdate }: Props) {
                     <div className="border-t border-gray-100 px-4 py-2">
                       <button
                         onClick={() => navigate(`/navigate/${a.id}?mode=transit`)}
-                        className="w-full bg-emerald-600 text-white text-[17px] font-bold py-3 rounded-xl active:bg-emerald-700 transition-colors flex items-center justify-center gap-2 shadow-sm"
-                        style={{ minHeight: 50 }}
+                        className="w-full text-white text-[17px] font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
+                        style={{ background: 'linear-gradient(135deg, #065f46, #059669)', boxShadow: '0 2px 10px rgba(5,150,105,0.18)', minHeight: 50 }}
                       >
                         🧭 {isZh ? '带我去' : 'Take Me There'}
                       </button>
@@ -366,7 +422,7 @@ export default function Home({ user, onUserUpdate }: Props) {
                 className="text-[15px] text-emerald-600 font-semibold"
                 style={{ minHeight: 44 }}
               >
-                更多 →
+                {isZh ? '更多 →' : 'More →'}
               </button>
             </div>
             <div className="space-y-3">
@@ -374,6 +430,7 @@ export default function Home({ user, onUserUpdate }: Props) {
                 const title = isZh ? (a.titleZh || a.title) : a.title;
                 const venueName = isZh && a.venue?.nameZh ? a.venue.nameZh : a.venue?.name || a.customAddress;
                 const startDate = new Date(a.startTime);
+                const locale = isZh ? 'zh-CN' : 'en-CA';
                 const cat = CATEGORIES.find(c => c.key === a.category) || CATEGORIES[CATEGORIES.length - 1];
                 return (
                   <button
@@ -382,20 +439,20 @@ export default function Home({ user, onUserUpdate }: Props) {
                     className="w-full bg-white rounded-2xl p-4 flex items-center gap-4 active:scale-[0.98] transition-all text-left"
                     style={{ minHeight: 80, boxShadow: 'var(--shadow-card)' }}
                   >
-                    <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${cat.color} flex items-center justify-center text-[28px] shrink-0`}>
+                    <div className="w-14 h-14 rounded-xl flex items-center justify-center text-[28px] shrink-0" style={{ background: cat.bg }}>
                       {cat.emoji}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[17px] font-bold text-gray-900 truncate">{title}</div>
                       <div className="text-[14px] text-gray-500 truncate">{venueName}</div>
                       <div className="text-[14px] text-emerald-600 font-medium">
-                        {startDate.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+                        {startDate.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}
                         {' '}
-                        {startDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                        {startDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </div>
                     {a.isFree && (
-                      <span className="bg-green-100 text-green-700 text-[13px] font-bold px-2 py-1 rounded-full shrink-0">免费</span>
+                      <span className="bg-green-100 text-green-700 text-[13px] font-bold px-2 py-1 rounded-full shrink-0">{isZh ? '免费' : 'Free'}</span>
                     )}
                   </button>
                 );
@@ -415,7 +472,7 @@ export default function Home({ user, onUserUpdate }: Props) {
               className="text-[15px] text-emerald-600 font-semibold"
               style={{ minHeight: 44 }}
             >
-              我的 →
+              {isZh ? '我的 →' : 'Profile →'}
             </button>
           </div>
 
@@ -438,7 +495,7 @@ export default function Home({ user, onUserUpdate }: Props) {
                 onClick={() => navigate('/nearby')}
                 className="text-white text-[17px] font-bold px-6 py-3 rounded-xl btn-primary"
               >
-                去找活动 →
+                {isZh ? '去找活动 →' : 'Find Activities →'}
               </button>
             </div>
           ) : (

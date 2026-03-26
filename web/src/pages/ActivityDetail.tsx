@@ -1,17 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { formatActivityTime, formatActivityDate, formatRecurringDays } from '../lib/formatTime';
+import { formatActivityTime, formatActivityDate, formatActivityFullDate, formatRecurringDays } from '../lib/formatTime';
 import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import type { User, Activity, TransitResult, RegistrationsResponse, ActivityComment } from '../types';
 import {
-  getActivity, getTransit, reportActivity, joinActivity,
+  getActivity, getTransit, reportActivity,
   registerActivity, unregisterActivity, getRegistrations,
   getComments, addComment, submitFeedback, checkinActivity,
   followUser, unfollowUser,
 } from '../lib/api';
 import { getLocalizedTitle, getLocalizedDescription } from '../lib/getLocalizedField';
 import { isFavorite, toggleFavorite, addRecentActivity } from '../lib/favorites';
+import { isSaved, toggleSaved } from '../lib/savedActivities';
 import VoiceTranslator from '../components/VoiceTranslator';
 import Toast from '../components/Toast';
 
@@ -552,6 +553,7 @@ export default function ActivityDetail({ user }: Props) {
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [favorited, setFavorited] = useState(false);
+  const [joined, setJoined] = useState(() => (id ? isSaved(id) : false));
   const [showNavModal, setShowNavModal] = useState(false);
 
   useEffect(() => {
@@ -624,39 +626,6 @@ export default function ActivityDetail({ user }: Props) {
     navigate(`/navigate/${id}?mode=transit&home=1${fromStr}`);
   };
 
-  const scrollToTransit = async () => {
-    if (id) {
-      joinActivity(id).then(result => {
-        if (result?.joined) {
-          setToastMessage(t('participation.recorded', { points: result.pointsEarned }));
-          setShowToast(true);
-        }
-      }).catch(() => {});
-    }
-    let fromLat = user.homeLatitude, fromLng = user.homeLongitude;
-    if (!fromLat || !fromLng) {
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
-        });
-        fromLat = pos.coords.latitude; fromLng = pos.coords.longitude;
-      } catch {
-        setToastMessage(isZh ? '请在"我的"页面设置家的地址，或允许定位权限' : 'Please set your home address or allow location access');
-        setShowToast(true);
-        transitSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-    }
-    if (!transitResult && !transitLoading && fromLat && fromLng) {
-      setTransitLoading(true);
-      try {
-        const result = await getTransit(id!, fromLat, fromLng);
-        setTransitResult(result);
-      } catch {} finally { setTransitLoading(false); }
-    }
-    setTimeout(() => transitSectionRef.current?.scrollIntoView({ behavior: 'smooth' }), 200);
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#f5f5f0' }}>
@@ -680,6 +649,8 @@ export default function ActivityDetail({ user }: Props) {
   const startTime = formatActivityTime(activity.startTime, locale);
   const endTime = activity.endTime ? formatActivityTime(activity.endTime, locale) : '';
   const dateFormatted = formatActivityDate(activity.startTime, locale);
+  const fullDateFormatted = formatActivityFullDate(activity.startTime, locale);
+  const hasTime = !!startTime; // false when startTime is a scraper artifact
 
   const emoji = CATEGORY_EMOJI[activity.category] || '📌';
   const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -736,8 +707,8 @@ export default function ActivityDetail({ user }: Props) {
                 setToastMessage(nowFav ? t('favorites.add') : t('favorites.remove'));
                 setShowToast(true);
               }}
-              className="text-[24px]"
-              style={{ minHeight: 48, minWidth: 48 }}
+              className="text-[36px]"
+              style={{ minHeight: 56, minWidth: 56 }}
             >
               {favorited ? '★' : '☆'}
             </button>
@@ -796,6 +767,37 @@ export default function ActivityDetail({ user }: Props) {
           </div>
         </div>
 
+        {/* Time card — prominent, senior-friendly */}
+        <div className="bg-white rounded-2xl px-5 py-4 shadow-sm mb-4 flex items-center gap-4">
+          <div className="text-[36px] leading-none shrink-0">🕐</div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[14px] text-gray-400 mb-0.5">{t('activity.activityTime')}</div>
+            {activity.isRecurring && recurringText ? (
+              <>
+                <div className="text-[22px] font-bold text-gray-900 leading-tight">
+                  {isZh ? `每周 ${recurringText}` : `Every ${recurringText}`}
+                </div>
+                {hasTime && (
+                  <div className="text-[19px] font-semibold text-emerald-700 mt-0.5">
+                    {endTime ? `${startTime} - ${endTime}` : startTime}
+                  </div>
+                )}
+              </>
+            ) : hasTime ? (
+              <>
+                <div className="text-[22px] font-bold text-gray-900 leading-tight">
+                  {fullDateFormatted}
+                </div>
+                <div className="text-[19px] font-semibold text-emerald-700 mt-0.5">
+                  {endTime ? `${startTime} - ${endTime}` : startTime}
+                </div>
+              </>
+            ) : (
+              <div className="text-[20px] font-bold text-gray-400">{t('activity.timeTbd')}</div>
+            )}
+          </div>
+        </div>
+
         {/* Key info row */}
         <div className="grid grid-cols-3 gap-3 mb-4">
           {activity.distance != null && (
@@ -807,7 +809,7 @@ export default function ActivityDetail({ user }: Props) {
           <div className="bg-white rounded-xl p-3 text-center shadow-sm">
             <div className="text-[16px] text-gray-400">🕐</div>
             <div className="text-[18px] font-bold">
-              {startTime ? (endTime ? `${startTime}-${endTime}` : startTime) : (isZh ? '见详情' : 'See details')}
+              {startTime ? (endTime ? `${startTime}-${endTime}` : startTime) : (isZh ? '时间待定' : 'TBD')}
             </div>
             {recurringText && <div className="text-[13px] text-blue-600 mt-1">每{recurringText}</div>}
           </div>
@@ -876,7 +878,7 @@ export default function ActivityDetail({ user }: Props) {
               <div className="w-16 h-16 bg-gray-100 rounded-xl shrink-0 flex items-center justify-center text-[28px]">📍</div>
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-[18px] font-bold text-[#1a1a1a] truncate">{activity.venue.nameZh || activity.venue.name}</p>
+              <p className="text-[20px] font-bold text-[#1a1a1a]">{activity.venue.nameZh || activity.venue.name}</p>
               <p className="text-[15px] text-gray-500 truncate">{activity.venue.address}</p>
               <div className="flex items-center gap-3 mt-1">
                 {activity.venue.googleRating && <span className="text-[15px] text-gray-600">⭐ {activity.venue.googleRating}</span>}
@@ -909,12 +911,13 @@ export default function ActivityDetail({ user }: Props) {
                 <button
                   key={tab.mode}
                   onClick={() => setTransitMode(tab.mode)}
-                  className={`flex-1 py-2 rounded-xl text-[15px] font-medium transition-colors ${
+                  className={`flex-1 py-3 rounded-xl text-[17px] font-semibold transition-colors flex flex-col items-center gap-0.5 ${
                     transitMode === tab.mode ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
                   }`}
-                  style={{ minHeight: 44 }}
+                  style={{ minHeight: 56 }}
                 >
-                  {tab.icon} {tab.label}
+                  <span className="text-[22px] leading-none">{tab.icon}</span>
+                  <span>{tab.label}</span>
                 </button>
               ))}
             </div>
@@ -935,13 +938,13 @@ export default function ActivityDetail({ user }: Props) {
                 <div className="text-[24px] font-bold text-emerald-700 mb-1">{currentTransitData.duration}</div>
                 <div className="text-[16px] text-gray-500 mb-3">{currentTransitData.distance}</div>
                 {currentTransitData.steps && currentTransitData.steps.length > 0 && (
-                  <div className="space-y-2 mt-3 border-t border-gray-100 pt-3">
+                  <div className="space-y-3 mt-3 border-t border-gray-100 pt-3">
                     {currentTransitData.steps.map((step, i) => (
-                      <div key={i} className="text-[16px] text-gray-600 flex items-start gap-2">
-                        <span className="text-gray-300 shrink-0">{i + 1}.</span>
+                      <div key={i} className="text-[17px] text-gray-700 flex items-start gap-2" style={{ lineHeight: 1.6 }}>
+                        <span className="text-emerald-500 font-bold shrink-0 text-[16px] mt-0.5">{i + 1}.</span>
                         <div>
                           <span>{step.instruction}</span>
-                          {step.duration && <span className="text-gray-400 ml-1">({step.duration})</span>}
+                          {step.duration && <span className="text-gray-400 ml-1 text-[15px]">({step.duration})</span>}
                         </div>
                       </div>
                     ))}
@@ -950,8 +953,13 @@ export default function ActivityDetail({ user }: Props) {
               </div>
             ) : (
               <button
-                onClick={scrollToTransit}
-                className="w-full bg-emerald-100 text-emerald-700 text-[18px] font-bold py-4 rounded-xl active:bg-emerald-200"
+                onClick={() => {
+                  const fromLat = user.homeLatitude;
+                  const fromLng = user.homeLongitude;
+                  const fromStr = fromLat && fromLng ? `&fromLat=${fromLat}&fromLng=${fromLng}` : '';
+                  navigate(`/navigate/${id}?mode=transit${fromStr}`);
+                }}
+                className="w-full bg-emerald-600 text-white text-[18px] font-bold py-4 rounded-xl active:bg-emerald-700"
                 style={{ minHeight: 52 }}
               >
                 🧭 {t('activity.navigateHere')}
@@ -960,27 +968,14 @@ export default function ActivityDetail({ user }: Props) {
           </div>
         )}
 
-        {/* Standard registration section (non-user-created) */}
+        {/* Standard registration section — only show when there's an actual action */}
         {!activity.isUserCreated && (
+          activity.registrationType === 'PHONE' && activity.registrationPhone ||
+          activity.registrationType === 'ONLINE' && activity.registrationUrl ||
+          activity.registrationType === 'IN_PERSON'
+        ) && (
           <div className="bg-white rounded-2xl p-5 shadow-sm mb-5">
             <h2 className="text-[22px] font-bold mb-3">{t('activity.registration')}</h2>
-            {activity.registrationType === 'NOT_REQUIRED' && (
-              <div>
-                <div className="bg-emerald-50 rounded-xl p-4 mb-3">
-                  <div className="text-[18px] font-bold text-emerald-700 mb-1">✅ {t('activity.directAttend')}</div>
-                  <div className="text-[15px] text-emerald-600">{t('activity.directAttendSub')}</div>
-                </div>
-                {activity.venue && (
-                  <button
-                    onClick={scrollToTransit}
-                    className="w-full bg-emerald-600 text-white text-[18px] font-bold py-4 rounded-xl active:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
-                    style={{ minHeight: 52 }}
-                  >
-                    🧭 {t('activity.navigateHere')}
-                  </button>
-                )}
-              </div>
-            )}
             {activity.registrationType === 'PHONE' && activity.registrationPhone && (
               <div>
                 <a
@@ -1022,8 +1017,8 @@ export default function ActivityDetail({ user }: Props) {
         {(description || descriptionAlt) && (
           <div className="bg-white rounded-2xl p-5 shadow-sm mb-5">
             <h2 className="text-[22px] font-bold mb-3">{t('activity.description')}</h2>
-            {description && <p className="text-[16px] text-gray-700 mb-3 whitespace-pre-line">{description}</p>}
-            {descriptionAlt && <p className="text-[15px] text-gray-400 whitespace-pre-line">{descriptionAlt}</p>}
+            {description && <p className="text-[17px] text-gray-700 mb-3 whitespace-pre-line" style={{ lineHeight: 1.75 }}>{description}</p>}
+            {descriptionAlt && descriptionAlt !== description && <p className="text-[15px] text-gray-400 whitespace-pre-line" style={{ lineHeight: 1.6 }}>{descriptionAlt}</p>}
           </div>
         )}
 
@@ -1042,8 +1037,8 @@ export default function ActivityDetail({ user }: Props) {
           <CommentsSection activityId={id} user={user} isZh={isZh} />
         )}
 
-        {/* Source link */}
-        {activity.sourceUrl && (
+        {/* Source link — only show for real scraped URLs, not AI-generated */}
+        {activity.sourceUrl && activity.sourceUrl.startsWith('http') && !activity.sourceUrl.includes('ai_generated') && (
           <a
             href={activity.sourceUrl}
             target="_blank"
@@ -1059,8 +1054,10 @@ export default function ActivityDetail({ user }: Props) {
           </a>
         )}
 
-        {/* Source info */}
-        {activity.sourceName && freshness && (
+        {/* Source info — only show for real sources, hide AI-generated */}
+        {activity.sourceName && freshness &&
+         !activity.sourceName.toLowerCase().includes('ai') &&
+         !activity.sourceName.toLowerCase().includes('generated') && (
           <div className="text-[14px] text-gray-400 text-center mb-3">
             ℹ️ {t('activity.source')}: {activity.sourceName} · {freshness.icon} {freshnessText}
           </div>
@@ -1092,12 +1089,41 @@ export default function ActivityDetail({ user }: Props) {
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="max-w-[640px] mx-auto flex gap-3">
+          {/* Join my activities button */}
+          <button
+            onClick={() => {
+              if (!activity) return;
+              const nowJoined = toggleSaved({
+                id: activity.id,
+                title: activity.title,
+                titleZh: activity.titleZh || undefined,
+                category: activity.category,
+                startTime: activity.startTime,
+                isFree: activity.isFree,
+                price: activity.price,
+                venueName: activity.venue?.name,
+                venueNameZh: activity.venue?.nameZh || undefined,
+                savedAt: new Date().toISOString(),
+              });
+              setJoined(nowJoined);
+            }}
+            className={`shrink-0 text-[18px] font-bold py-4 px-4 rounded-xl transition-colors shadow-lg flex items-center justify-center gap-1 ${
+              joined
+                ? 'bg-emerald-100 text-emerald-700 border-2 border-emerald-400'
+                : 'bg-gray-100 text-gray-700 active:bg-gray-200'
+            }`}
+            style={{ minHeight: 56, minWidth: 100 }}
+          >
+            {joined
+              ? (isZh ? '已加入✓' : 'Joined✓')
+              : (isZh ? '＋加入' : '＋Add')}
+          </button>
           <button
             onClick={() => setShowNavModal(true)}
             className="flex-1 bg-emerald-600 text-white text-[20px] font-bold py-4 rounded-xl active:bg-emerald-700 transition-colors flex items-center justify-center gap-1 shadow-lg"
             style={{ minHeight: 56 }}
           >
-            🧭 {isZh ? '导航去这里' : 'Navigate Here'}
+            🧭 {t('activity.navigateHere')}
           </button>
           {user.homeLatitude && user.homeLongitude && (
             <button
@@ -1105,7 +1131,7 @@ export default function ActivityDetail({ user }: Props) {
               className="bg-blue-600 text-white text-[20px] font-bold py-4 px-4 rounded-xl active:bg-blue-700 transition-colors flex items-center justify-center gap-1 shadow-lg"
               style={{ minHeight: 56, minWidth: 120 }}
             >
-              🏠 {isZh ? '回家' : 'Go Home'}
+              🏠 {t('activity.goHome')}
             </button>
           )}
         </div>

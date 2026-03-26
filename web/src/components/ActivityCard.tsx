@@ -5,6 +5,7 @@ import type { Activity } from '../types';
 import { getLocalizedTitle } from '../lib/getLocalizedField';
 import { isFavorite, toggleFavorite } from '../lib/favorites';
 import { formatActivityTimeRange, formatRecurringDays } from '../lib/formatTime';
+import { isSaved, toggleSaved } from '../lib/savedActivities';
 
 // accent is used for the gradient stop colors passed via inline style
 const CATEGORY_STYLES: Record<string, { emoji: string; bg: string; accent: string; gradFrom: string; gradTo: string }> = {
@@ -35,6 +36,7 @@ export default function ActivityCard({ activity }: ActivityCardProps) {
   const isZh = i18n.language === 'zh' || i18n.language === 'yue';
   const [showActions, setShowActions] = useState(false);
   const [isFav, setIsFav] = useState(() => isFavorite(activity.id));
+  const [joined, setJoined] = useState(() => isSaved(activity.id));
   const longPressRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const handleTouchStart = () => {
@@ -165,10 +167,10 @@ export default function ActivityCard({ activity }: ActivityCardProps) {
           </div>
         </div>
 
-        {/* Action button */}
-        <div className="px-4 pb-4">
+        {/* Action buttons */}
+        <div className="px-4 pb-4 flex gap-2">
           <div
-            className="text-white text-[18px] font-bold text-center py-3.5 rounded-xl"
+            className="flex-1 text-white text-[18px] font-bold text-center py-3.5 rounded-xl"
             style={{
               background: `linear-gradient(135deg, ${style.gradFrom}, ${style.gradTo})`,
               boxShadow: `0 4px 14px ${style.gradFrom}40`,
@@ -176,6 +178,32 @@ export default function ActivityCard({ activity }: ActivityCardProps) {
           >
             {isZh ? '查看详情 →' : 'View Details →'}
           </div>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const nowJoined = toggleSaved({
+                id: activity.id,
+                title: activity.title,
+                titleZh: activity.titleZh || undefined,
+                category: activity.category,
+                startTime: activity.startTime,
+                isFree: activity.isFree,
+                price: activity.price,
+                venueName: activity.venue?.name,
+                venueNameZh: activity.venue?.nameZh || undefined,
+                savedAt: new Date().toISOString(),
+              });
+              setJoined(nowJoined);
+            }}
+            className={`shrink-0 px-4 py-3.5 rounded-xl text-[16px] font-bold transition-colors ${
+              joined
+                ? 'bg-emerald-100 text-emerald-700'
+                : 'bg-gray-100 text-gray-600 active:bg-gray-200'
+            }`}
+            style={{ minWidth: 72 }}
+          >
+            {joined ? (isZh ? '已加入✓' : 'Joined✓') : (isZh ? '＋加入' : '＋Add')}
+          </button>
         </div>
       </button>
 

@@ -22,6 +22,21 @@ export class AppController {
     };
   }
 
+  private owmIconToEmoji(icon: string): string {
+    const map: Record<string, string> = {
+      '01d': '☀️', '01n': '🌙',
+      '02d': '⛅', '02n': '☁️',
+      '03d': '⛅', '03n': '☁️',
+      '04d': '☁️', '04n': '☁️',
+      '09d': '🌧️', '09n': '🌧️',
+      '10d': '🌦️', '10n': '🌧️',
+      '11d': '⛈️', '11n': '⛈️',
+      '13d': '🌨️', '13n': '🌨️',
+      '50d': '🌫️', '50n': '🌫️',
+    };
+    return map[icon] ?? '🌤️';
+  }
+
   @Get('weather')
   async weather(
     @Query('lat') lat: string,
@@ -62,7 +77,7 @@ export class AppController {
             temp: Math.round(data.main.temp),
             condition: data.weather[0].main,
             description: data.weather[0].description,
-            icon: data.weather[0].icon,
+            icon: this.owmIconToEmoji(data.weather[0].icon),
             recommendation,
           };
 
@@ -217,19 +232,39 @@ export class AppController {
           const durationMin = Math.round(leg.duration.value / 60);
           const distanceKm = Math.round(leg.distance.value / 100) / 10;
 
-          const steps = leg.steps.map((step: any) => ({
-            instruction:
-              step.html_instructions?.replace(/<[^>]*>/g, '') || '',
-            distance: step.distance?.text || '',
-            duration: step.duration?.text || '',
-            durationSec: step.duration?.value || 0,
-            startLat: step.start_location?.lat,
-            startLng: step.start_location?.lng,
-            endLat: step.end_location?.lat,
-            endLng: step.end_location?.lng,
-            polyline: step.polyline?.points || '',
-            travelMode: step.travel_mode || '',
-          }));
+          const steps = leg.steps.map((step: any) => {
+            const base: any = {
+              instruction: step.html_instructions?.replace(/<[^>]*>/g, '') || '',
+              distance: step.distance?.text || '',
+              duration: step.duration?.text || '',
+              durationSec: step.duration?.value || 0,
+              startLat: step.start_location?.lat,
+              startLng: step.start_location?.lng,
+              endLat: step.end_location?.lat,
+              endLng: step.end_location?.lng,
+              polyline: step.polyline?.points || '',
+              travelMode: step.travel_mode || '',
+            };
+            if (step.transit_details) {
+              const td = step.transit_details;
+              base.transitDetails = {
+                lineName: td.line?.short_name || td.line?.name || '',
+                vehicleType: td.line?.vehicle?.type || 'BUS',
+                departureStop: {
+                  name: td.departure_stop?.name || '',
+                  lat: td.departure_stop?.location?.lat || 0,
+                  lng: td.departure_stop?.location?.lng || 0,
+                },
+                arrivalStop: {
+                  name: td.arrival_stop?.name || '',
+                  lat: td.arrival_stop?.location?.lat || 0,
+                  lng: td.arrival_stop?.location?.lng || 0,
+                },
+                numStops: td.num_stops || 0,
+              };
+            }
+            return base;
+          });
 
           const polyline = route.overview_polyline?.points || '';
           const durationSec = leg.duration?.value || 0;

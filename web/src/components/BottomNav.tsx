@@ -7,21 +7,61 @@ interface Props {
   user?: User;
 }
 
-const mainNavItems = [
-  { path: '/',           icon: '🏠', labelZh: '首页',  labelEn: 'Home' },
-  { path: '/nearby',     icon: '📍', labelZh: '附近',  labelEn: 'Nearby' },
-  { path: '/recommended',icon: '✨', labelZh: '推荐',  labelEn: 'For You' },
-  { path: '/profile',    icon: '👤', labelZh: '我的',  labelEn: 'Profile' },
+const leftNavItems = [
+  { path: '/',       icon: '🏡', key: 'nav.home' },
+  { path: '/nearby', icon: '📍', key: 'nav.nearby' },
+];
+
+const rightNavItems = [
+  { path: '/recommended', icon: '✨', key: 'nav.recommended' },
+  { path: '/profile',     icon: '👤', key: 'nav.profile' },
 ];
 
 export default function BottomNav({ user }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isZh = i18n.language === 'zh' || i18n.language === 'yue';
   const [showEmergency, setShowEmergency] = useState(false);
 
-  const getLabel = (labelZh: string, labelEn: string) => isZh ? labelZh : labelEn;
+  const handleGoHome = () => {
+    if (!user?.homeLatitude || !user?.homeLongitude) {
+      navigate('/profile');
+      return;
+    }
+    navigate('/navigate/home');
+  };
+
+  const renderNavItem = (item: { path: string; icon: string; key: string }) => {
+    const isActive = item.path === '/'
+      ? location.pathname === '/'
+      : location.pathname.startsWith(item.path);
+    return (
+      <button
+        key={item.path}
+        onClick={() => navigate(item.path)}
+        className={`flex-1 flex flex-col items-center justify-center gap-1 transition-all relative ${
+          isActive ? 'text-emerald-600' : 'text-gray-400'
+        }`}
+      >
+        {isActive && (
+          <span
+            className="absolute top-0 left-1/2 -translate-x-1/2"
+            style={{
+              width: 28,
+              height: 3,
+              background: 'linear-gradient(90deg, #047857, #10b981)',
+              borderRadius: '0 0 4px 4px',
+            }}
+          />
+        )}
+        <span className={`text-[26px] leading-none transition-transform ${isActive ? 'scale-110' : 'scale-100'}`}>{item.icon}</span>
+        <span className={`text-[13px] leading-none font-bold ${isActive ? 'text-emerald-600' : 'text-gray-400 font-medium'}`}>
+          {t(item.key)}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <>
@@ -35,48 +75,47 @@ export default function BottomNav({ user }: Props) {
           boxShadow: 'var(--shadow-nav)',
         }}
       >
-        <div className="max-w-[640px] mx-auto flex h-[76px]">
-          {mainNavItems.map((item) => {
-            const isActive = item.path === '/'
-              ? location.pathname === '/'
-              : location.pathname.startsWith(item.path);
-            return (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className={`flex-1 flex flex-col items-center justify-center gap-1 transition-all relative ${
-                  isActive ? 'text-emerald-600' : 'text-gray-400'
-                }`}
-              >
-                {isActive && (
-                  <span
-                    className="absolute top-0 left-1/2 -translate-x-1/2 rounded-b-full"
-                    style={{
-                      width: 28,
-                      height: 3,
-                      background: 'linear-gradient(90deg, #047857, #10b981)',
-                      borderRadius: '0 0 4px 4px',
-                    }}
-                  />
-                )}
-                <span className={`text-[28px] leading-none transition-transform ${isActive ? 'scale-110' : 'scale-100'}`}>{item.icon}</span>
-                <span className={`text-[14px] leading-none font-bold ${isActive ? 'text-emerald-600' : 'text-gray-400 font-medium'}`}>
-                  {getLabel(item.labelZh, item.labelEn)}
-                </span>
-              </button>
-            );
-          })}
+        <div className="max-w-[640px] mx-auto flex h-[76px] items-stretch">
+          {/* Left: 首页 + 附近 */}
+          {leftNavItems.map(renderNavItem)}
+
+          {/* Center: 回家 FAB */}
+          <button
+            onClick={handleGoHome}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 relative"
+            style={{ paddingBottom: 4 }}
+          >
+            <div
+              className="flex flex-col items-center justify-center gap-0.5 absolute"
+              style={{
+                bottom: 12,
+                width: 60,
+                height: 60,
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #047857, #10b981)',
+                boxShadow: '0 4px 16px rgba(4,120,87,0.45)',
+              }}
+            >
+              <span className="text-[28px] leading-none">🏠</span>
+            </div>
+            <span className="text-[13px] font-bold text-emerald-700 leading-none" style={{ marginTop: 44 }}>
+              {t('nav.goHome')}
+            </span>
+          </button>
+
+          {/* Right: 推荐 + 我的 */}
+          {rightNavItems.map(renderNavItem)}
 
           {/* Emergency SOS button */}
           <button
             onClick={() => setShowEmergency(true)}
             className="flex-1 flex flex-col items-center justify-center gap-1"
           >
-            <div className="w-[44px] h-[44px] rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #dc2626, #ef4444)', boxShadow: '0 3px 12px rgba(220,38,38,0.40)' }}>
-              <span className="text-[22px] leading-none">🆘</span>
+            <div className="w-[40px] h-[40px] rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #dc2626, #ef4444)', boxShadow: '0 3px 12px rgba(220,38,38,0.40)' }}>
+              <span className="text-[20px] leading-none">🆘</span>
             </div>
-            <span className="text-[15px] font-bold text-red-500 leading-none">
-              {isZh ? '紧急' : 'SOS'}
+            <span className="text-[13px] font-bold text-red-500 leading-none">
+              {t('nav.sos')}
             </span>
           </button>
         </div>

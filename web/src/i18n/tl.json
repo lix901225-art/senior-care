@@ -102,7 +102,11 @@
     "directAttendSub": "Hindi kailangan mag-register, dumating na lang",
     "callNow": "Tumawag Ngayon",
     "onlineRegButton": "Pumunta sa Registration Page",
-    "inPersonRegText": "Mag-register sa lugar"
+    "inPersonRegText": "Mag-register sa lugar",
+    "timeTbd": "Oras ay TBD",
+    "allDay": "Buong Araw",
+    "activityTime": "Kailan",
+    "everyWeekAt": "Bawat {{days}} sa {{time}}"
   },
   "activities": {
     "allRegions": "Lahat ng Rehiyon",
@@ -191,9 +195,13 @@
   },
   "nav": {
     "home": "Home",
+    "nearby": "Malapit",
+    "recommended": "Para Sa Iyo",
     "activities": "Aktibidad",
     "entertainment": "Libangan",
-    "profile": "Ako"
+    "profile": "Ako",
+    "sos": "SOS",
+    "goHome": "Uwi"
   },
   "regions": {
     "Vancouver": "Vancouver",

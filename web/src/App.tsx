@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from './hooks/useAuth';
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -27,6 +29,14 @@ import InstallPrompt from './components/InstallPrompt';
 export default function App() {
   const { user, isLoggedIn, loading, login, logout, setUser } = useAuth();
   const location = useLocation();
+  const { i18n } = useTranslation();
+
+  // Sync user's stored language preference to i18n on load
+  useEffect(() => {
+    if (user?.language && user.language !== i18n.language) {
+      i18n.changeLanguage(user.language);
+    }
+  }, [user?.language]);
 
   if (loading) {
     return (

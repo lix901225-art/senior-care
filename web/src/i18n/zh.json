@@ -95,14 +95,18 @@
     "freshnessDays": "{{days}}天前已确认",
     "cancelled": "活动已取消",
     "navigateHere2": "导航去这里",
-    "goHome": "回家",
+    "goHome": "导航回家",
     "cycling": "骑车",
     "phoneScriptFull": "您好，我想报名参加{{name}}，\n时间是{{date}} {{time}}，\n请问还有名额吗？",
     "directAttend": "直接到场即可",
     "directAttendSub": "无需提前报名，到场参加即可",
     "callNow": "一键拨打",
     "onlineRegButton": "点击前往报名页面",
-    "inPersonRegText": "请到现场报名"
+    "inPersonRegText": "请到现场报名",
+    "timeTbd": "时间待定",
+    "allDay": "全天",
+    "activityTime": "活动时间",
+    "everyWeekAt": "每周{{days}} {{time}}"
   },
   "activities": {
     "allRegions": "全部地区",
@@ -190,9 +194,13 @@
   },
   "nav": {
     "home": "首页",
+    "nearby": "附近",
+    "recommended": "推荐",
     "activities": "活动",
     "entertainment": "娱乐",
-    "profile": "我的"
+    "profile": "我的",
+    "sos": "紧急",
+    "goHome": "回家"
   },
   "regions": {
     "Vancouver": "温哥华",

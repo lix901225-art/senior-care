@@ -32,6 +32,13 @@ interface NavTransitData {
     endLng: number;
     polyline: string;
     travelMode: string;
+    transitDetails?: {
+      lineName: string;
+      vehicleType: string;
+      departureStop: { name: string; lat: number; lng: number };
+      arrivalStop: { name: string; lat: number; lng: number };
+      numStops: number;
+    };
   }[];
 }
 
@@ -205,6 +212,116 @@ function buildDisplaySteps(
 }
 
 // ============================================================
+// Segment types and builder
+// ============================================================
+interface WalkingSegment {
+  type: 'walking';
+  startName: string;
+  endName: string;
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+  distance: string;
+  duration: string;
+}
+
+interface TransitSegment {
+  type: 'transit';
+  lineName: string;
+  vehicleType: string;
+  departureStop: { name: string; lat: number; lng: number };
+  arrivalStop: { name: string; lat: number; lng: number };
+  numStops: number;
+  distance: string;
+  duration: string;
+}
+
+type RouteSegment = WalkingSegment | TransitSegment;
+
+function buildSegments(
+  steps: NavTransitData['steps'],
+  destName: string,
+  lang: string,
+): RouteSegment[] {
+  const segments: RouteSegment[] = [];
+  let i = 0;
+
+  const startLabel = lang === 'zh' || lang === 'yue' ? '你的位置' : lang === 'en' ? 'Your Location' : '你的位置';
+
+  while (i < steps.length) {
+    if (steps[i].travelMode !== 'TRANSIT') {
+      // Merge consecutive non-transit steps into one walking segment
+      const walkSteps: NavTransitData['steps'] = [];
+      while (i < steps.length && steps[i].travelMode !== 'TRANSIT') {
+        walkSteps.push(steps[i]);
+        i++;
+      }
+      const first = walkSteps[0];
+      const last = walkSteps[walkSteps.length - 1];
+
+      // startName: prev transit arrival or default
+      const prevSeg = segments.length > 0 ? segments[segments.length - 1] : null;
+      const startName =
+        prevSeg && prevSeg.type === 'transit'
+          ? prevSeg.arrivalStop.name
+          : startLabel;
+
+      // endName: next transit departure or final destination
+      const nextTransit = steps[i];
+      const endName =
+        nextTransit?.transitDetails?.departureStop.name || destName;
+
+      // Sum distance/duration
+      const totalSec = walkSteps.reduce((s, x) => s + x.durationSec, 0);
+      const durationStr =
+        lang === 'zh' || lang === 'yue'
+          ? `${Math.round(totalSec / 60)}分钟`
+          : `${Math.round(totalSec / 60)} min`;
+
+      // Use first step's distance as rough distance label (or sum)
+      const distLabel = walkSteps.map((x) => x.distance).filter(Boolean).join(' + ') || '';
+
+      segments.push({
+        type: 'walking',
+        startName,
+        endName,
+        startLat: first.startLat,
+        startLng: first.startLng,
+        endLat: last.endLat,
+        endLng: last.endLng,
+        distance: distLabel,
+        duration: durationStr,
+      });
+    } else {
+      const step = steps[i];
+      const td = step.transitDetails;
+      segments.push({
+        type: 'transit',
+        lineName: td?.lineName || '',
+        vehicleType: td?.vehicleType || 'BUS',
+        departureStop: td?.departureStop || {
+          name: '',
+          lat: step.startLat,
+          lng: step.startLng,
+        },
+        arrivalStop: td?.arrivalStop || {
+          name: '',
+          lat: step.endLat,
+          lng: step.endLng,
+        },
+        numStops: td?.numStops || 0,
+        distance: step.distance,
+        duration: step.duration,
+      });
+      i++;
+    }
+  }
+
+  return segments;
+}
+
+// ============================================================
 // Language map for labels
 // ============================================================
 const LABELS: Record<string, {
@@ -232,10 +349,21 @@ const LABELS: Record<string, {
   smsSent: string;
   currentLocation: string;
   callEmergency: string;
+  // Segment UI labels
+  segOf: (cur: number, total: number) => string;
+  walkSegLabel: (dest: string) => string;
+  transitSegLabel: (line: string) => string;
+  nextSeg: string;
+  boardedAt: string;
+  alightAt: string;
+  getOffNext: string;
+  stopsLeft: (n: number) => string;
+  walkingProgress: string;
+  yourLocation: string;
 }> = {
   zh: {
-    prepareGetOff: '⚠️ 准备下车！下一站是您要下车的站',
-    getOffNow: '🔔 请准备下车！',
+    prepareGetOff: '🔔 快到站了，准备下车哦',
+    getOffNow: '🔔 下一站到了，准备下车哦',
     arrived: '✅ 您已到达！',
     imLost: '我迷路了 📍',
     sos: '紧急求助',
@@ -258,10 +386,20 @@ const LABELS: Record<string, {
     smsSent: '已发送紧急短信给您的家人',
     currentLocation: '当前位置',
     callEmergency: '拨打紧急联系人',
+    segOf: (cur, total) => `第 ${cur} 段 / 共 ${total} 段`,
+    walkSegLabel: (dest) => `步行前往 ${dest}`,
+    transitSegLabel: (line) => `乘坐 ${line}`,
+    nextSeg: '下一段',
+    boardedAt: '已上车 ✓',
+    alightAt: '下车站',
+    getOffNext: '🔔 下一站下车，请做好准备',
+    stopsLeft: (n) => `还有 ${n} 站`,
+    walkingProgress: '步行进度',
+    yourLocation: '你的位置',
   },
   en: {
-    prepareGetOff: '⚠️ Prepare to get off! Next is your stop',
-    getOffNow: '🔔 Please get ready to exit!',
+    prepareGetOff: '🔔 Next stop is yours, get ready',
+    getOffNow: '🔔 Next stop is yours, get ready!',
     arrived: '✅ You have arrived!',
     imLost: "I'm Lost 📍",
     sos: 'Emergency Help',
@@ -284,10 +422,20 @@ const LABELS: Record<string, {
     smsSent: 'Emergency SMS sent to your family',
     currentLocation: 'Current location',
     callEmergency: 'Call emergency contact',
+    segOf: (cur, total) => `Segment ${cur} of ${total}`,
+    walkSegLabel: (dest) => `Walk to ${dest}`,
+    transitSegLabel: (line) => `Take ${line}`,
+    nextSeg: 'Next',
+    boardedAt: 'Boarded ✓',
+    alightAt: 'Get off here',
+    getOffNext: '🔔 Get ready, next stop is yours',
+    stopsLeft: (n) => `${n} stops left`,
+    walkingProgress: 'Walking progress',
+    yourLocation: 'Your Location',
   },
   yue: {
-    prepareGetOff: '⚠️ 準備落車！下一站就係你要落嘅站',
-    getOffNow: '🔔 請準備落車！',
+    prepareGetOff: '🔔 快到站喇，準備落車哦',
+    getOffNow: '🔔 下一站到喇，準備落車哦',
     arrived: '✅ 你已到達！',
     imLost: '我迷路咗 📍',
     sos: '緊急求助',
@@ -310,13 +458,33 @@ const LABELS: Record<string, {
     smsSent: '已發送緊急短信俾你嘅家人',
     currentLocation: '而家位置',
     callEmergency: '打電話俾緊急聯絡人',
+    segOf: (cur, total) => `第 ${cur} 段 / 共 ${total} 段`,
+    walkSegLabel: (dest) => `行路去 ${dest}`,
+    transitSegLabel: (line) => `搭 ${line}`,
+    nextSeg: '下一段',
+    boardedAt: '已上車 ✓',
+    alightAt: '落車站',
+    getOffNext: '🔔 下一站落車，請做好準備',
+    stopsLeft: (n) => `仲有 ${n} 站`,
+    walkingProgress: '行路進度',
+    yourLocation: '你嘅位置',
   },
   pa: {
-    prepareGetOff: '⚠️ ਉਤਰਨ ਲਈ ਤਿਆਰ ਹੋਵੋ! ਅਗਲਾ ਤੁਹਾਡਾ ਸਟਾਪ ਹੈ',
-    getOffNow: '🔔 ਕਿਰਪਾ ਕਰਕੇ ਉਤਰਨ ਲਈ ਤਿਆਰ ਹੋਵੋ!',
+    prepareGetOff: '🔔 ਅਗਲਾ ਸਟਾਪ ਤੁਹਾਡਾ ਹੈ, ਤਿਆਰ ਰਹੋ',
+    getOffNow: '🔔 ਅਗਲਾ ਸਟਾਪ ਤੁਹਾਡਾ ਹੈ, ਉਤਰਨ ਲਈ ਤਿਆਰ ਹੋਵੋ',
     arrived: '✅ ਤੁਸੀਂ ਪਹੁੰਚ ਗਏ ਹੋ!',
     imLost: 'ਮੈਂ ਗੁਆਚ ਗਿਆ 📍',
     sos: 'ਐਮਰਜੈਂਸੀ ਮਦਦ',
+    segOf: (cur, total) => `ਭਾਗ ${cur} / ${total}`,
+    walkSegLabel: (dest) => `${dest} ਤੱਕ ਪੈਦਲ`,
+    transitSegLabel: (line) => `${line} ਲਓ`,
+    nextSeg: 'ਅਗਲਾ',
+    boardedAt: 'ਸਵਾਰ ✓',
+    alightAt: 'ਇੱਥੇ ਉਤਰੋ',
+    getOffNext: '🔔 ਅਗਲੇ ਸਟਾਪ ਤੇ ਉਤਰੋ!',
+    stopsLeft: (n) => `${n} ਸਟਾਪ ਬਾਕੀ`,
+    walkingProgress: 'ਪੈਦਲ ਚੱਲਣਾ',
+    yourLocation: 'ਤੁਹਾਡੀ ਸਥਿਤੀ',
     stopsRemaining: (n) => `${n} ਸਟਾਪ ਬਾਕੀ`,
     totalTime: 'ਕੁੱਲ ਸਮਾਂ',
     fare: 'ਕਿਰਾਇਆ',
@@ -338,11 +506,21 @@ const LABELS: Record<string, {
     callEmergency: 'ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ ਨੂੰ ਕਾਲ ਕਰੋ',
   },
   ko: {
-    prepareGetOff: '⚠️ 하차 준비! 다음이 내리실 정류장입니다',
-    getOffNow: '🔔 하차 준비하세요!',
+    prepareGetOff: '🔔 다음이 내리실 정류장이에요, 준비하세요',
+    getOffNow: '🔔 다음 정류장에서 내리세요, 준비해 주세요',
     arrived: '✅ 도착했습니다!',
     imLost: '길을 잃었어요 📍',
     sos: '긴급 도움',
+    segOf: (cur, total) => `${cur}/${total} 구간`,
+    walkSegLabel: (dest) => `${dest}까지 도보`,
+    transitSegLabel: (line) => `${line} 탑승`,
+    nextSeg: '다음',
+    boardedAt: '탑승 ✓',
+    alightAt: '여기서 내리세요',
+    getOffNext: '🔔 다음 정류장에서 하차!',
+    stopsLeft: (n) => `${n}정거장 남음`,
+    walkingProgress: '도보 진행',
+    yourLocation: '현재 위치',
     stopsRemaining: (n) => `${n}정거장 남음`,
     totalTime: '총 시간',
     fare: '요금',
@@ -369,6 +547,16 @@ const LABELS: Record<string, {
     arrived: '✅ Nakarating ka na!',
     imLost: 'Naliligaw ako 📍',
     sos: 'Emergency Help',
+    segOf: (cur, total) => `Bahagi ${cur} ng ${total}`,
+    walkSegLabel: (dest) => `Lakad papunta ${dest}`,
+    transitSegLabel: (line) => `Sakay ng ${line}`,
+    nextSeg: 'Susunod',
+    boardedAt: 'Nakasakay ✓',
+    alightAt: 'Bumaba dito',
+    getOffNext: '🔔 Bumaba sa susunod na hintuan!',
+    stopsLeft: (n) => `${n} hintuan pa`,
+    walkingProgress: 'Progreso ng paglalakad',
+    yourLocation: 'Iyong Lokasyon',
     stopsRemaining: (n) => `${n} hintuan pa`,
     totalTime: 'Kabuuang oras',
     fare: 'Pamasahe',
@@ -395,6 +583,16 @@ const LABELS: Record<string, {
     arrived: '✅ Bạn đã đến nơi!',
     imLost: 'Tôi bị lạc 📍',
     sos: 'Cứu trợ khẩn cấp',
+    segOf: (cur, total) => `Đoạn ${cur}/${total}`,
+    walkSegLabel: (dest) => `Đi bộ đến ${dest}`,
+    transitSegLabel: (line) => `Đi ${line}`,
+    nextSeg: 'Tiếp theo',
+    boardedAt: 'Đã lên xe ✓',
+    alightAt: 'Xuống ở đây',
+    getOffNext: '🔔 Xuống ở trạm tiếp theo!',
+    stopsLeft: (n) => `Còn ${n} trạm`,
+    walkingProgress: 'Tiến độ đi bộ',
+    yourLocation: 'Vị trí của bạn',
     stopsRemaining: (n) => `Còn ${n} trạm`,
     totalTime: 'Tổng thời gian',
     fare: 'Giá vé',
@@ -421,6 +619,16 @@ const LABELS: Record<string, {
     arrived: '✅ رسیدید!',
     imLost: 'گم شدم 📍',
     sos: 'کمک اضطراری',
+    segOf: (cur, total) => `بخش ${cur} از ${total}`,
+    walkSegLabel: (dest) => `پیاده‌روی به ${dest}`,
+    transitSegLabel: (line) => `سوار ${line}`,
+    nextSeg: 'بعدی',
+    boardedAt: 'سوار شدید ✓',
+    alightAt: 'اینجا پیاده شوید',
+    getOffNext: '🔔 در ایستگاه بعدی پیاده شوید!',
+    stopsLeft: (n) => `${n} ایستگاه مانده`,
+    walkingProgress: 'پیشرفت پیاده‌روی',
+    yourLocation: 'موقعیت شما',
     stopsRemaining: (n) => `${n} ایستگاه مانده`,
     totalTime: 'زمان کل',
     fare: 'کرایه',
@@ -495,6 +703,17 @@ function RoutePolyline({ path }: { path: { lat: number; lng: number }[] }) {
 }
 
 // ============================================================
+// MapAutoFollow — keeps map centered on user's GPS position
+// ============================================================
+function MapAutoFollow({ position }: { position: { lat: number; lng: number } | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (map && position) map.panTo(position);
+  }, [map, position]);
+  return null;
+}
+
+// ============================================================
 // Main Component
 // ============================================================
 type NavMode = 'transit' | 'walking' | 'driving';
@@ -532,7 +751,15 @@ export default function Navigate({ user }: Props) {
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
   const [stopsInfo, setStopsInfo] = useState<{ stopsLeft: number; nextStop: string; busLine: string } | null>(null);
 
-  // Progress tracking
+  // Segment-based navigation
+  const [segments, setSegments] = useState<RouteSegment[]>([]);
+  const [currentSegmentIdx, setCurrentSegmentIdx] = useState(0);
+  const [segmentProgress, setSegmentProgress] = useState(0); // 0-100 for walking segments
+  const [transitStopsRemaining, setTransitStopsRemaining] = useState<number | null>(null);
+  // Track which segments have been auto-advanced so we don't fire twice
+  const advancedSegmentsRef = useRef<Set<number>>(new Set());
+
+  // Overall Progress tracking (kept for map view)
   const [progressPercent, setProgressPercent] = useState(0);
   const initialDistanceMRef = useRef<number | null>(null);
 
@@ -540,6 +767,7 @@ export default function Navigate({ user }: Props) {
   const [alert1km, setAlert1km] = useState(false); // 1km from destination
   const [alert500m, setAlert500m] = useState(false); // 500m
   const [arrivedNear, setArrivedNear] = useState(false); // 200m
+  const [arrivedAt50m, setArrivedAt50m] = useState(false); // 50m
 
   // Alarm overlay
   const [showAlarm, setShowAlarm] = useState(false);
@@ -608,6 +836,15 @@ export default function Navigate({ user }: Props) {
           // Build display steps
           const steps = buildDisplaySteps(modeData, mode);
           setDisplaySteps(steps);
+
+          // Build segments for segment-based navigation
+          if (mode === 'transit' && modeData.steps) {
+            const destName = act?.venue?.nameZh || act?.venue?.name || L.destination;
+            const segs = buildSegments(modeData.steps, destName, lang);
+            setSegments(segs);
+            setCurrentSegmentIdx(0);
+            advancedSegmentsRef.current = new Set();
+          }
 
           // Translate steps if not zh/en
           if (lang !== 'zh' && lang !== 'en') {
@@ -684,7 +921,7 @@ export default function Navigate({ user }: Props) {
 
     const { distanceRemainingM } = getProgressOnRoute(userPos.lat, userPos.lng, routePoints);
 
-    // Track initial distance for progress bar
+    // Track initial distance for overall progress bar
     if (initialDistanceMRef.current === null && distanceRemainingM > 0) {
       initialDistanceMRef.current = distanceRemainingM;
     }
@@ -718,26 +955,79 @@ export default function Navigate({ user }: Props) {
       setCurrentStepIdx(idx);
     }
 
-    // Transit: estimate remaining stops
+    // Transit: estimate remaining stops (legacy, still used by alarm overlay)
     if (mode === 'transit' && transitData.transitStops) {
       const info = estimateRemainingStops(userPos.lat, userPos.lng, transitData.transitStops);
       setStopsInfo(info);
     }
 
-    // === TIERED DISTANCE ALERTS ===
+    // === SEGMENT PROGRESS ===
+    if (segments.length > 0) {
+      const seg = segments[currentSegmentIdx];
+
+      if (seg.type === 'walking') {
+        // Walking segment: progress = how far user has moved from start toward end
+        const totalDist = distanceM(seg.startLat, seg.startLng, seg.endLat, seg.endLng);
+        const distFromStart = distanceM(userPos.lat, userPos.lng, seg.startLat, seg.startLng);
+        const pct = totalDist > 0 ? Math.min(100, Math.round((distFromStart / totalDist) * 100)) : 0;
+        setSegmentProgress(pct);
+
+        // Auto-advance: within 80m of segment end → move to next segment
+        const distToEnd = distanceM(userPos.lat, userPos.lng, seg.endLat, seg.endLng);
+        if (distToEnd < 80 && !advancedSegmentsRef.current.has(currentSegmentIdx)) {
+          advancedSegmentsRef.current.add(currentSegmentIdx);
+          if (currentSegmentIdx < segments.length - 1) {
+            setCurrentSegmentIdx((prev) => prev + 1);
+            setSegmentProgress(0);
+            setTransitStopsRemaining(null);
+            if (navigator.vibrate) navigator.vibrate(200);
+          }
+        }
+      } else {
+        // Transit segment: estimate stops remaining from GPS distance ratio
+        const depStop = seg.departureStop;
+        const arrStop = seg.arrivalStop;
+        const totalDist = distanceM(depStop.lat, depStop.lng, arrStop.lat, arrStop.lng);
+        const userDistToArr = distanceM(userPos.lat, userPos.lng, arrStop.lat, arrStop.lng);
+        const ratio = totalDist > 0 ? Math.min(1, userDistToArr / totalDist) : 0;
+        const stopsLeft = Math.max(0, Math.round(ratio * seg.numStops));
+        setTransitStopsRemaining(stopsLeft);
+
+        // Show "get off next stop" alert when 1 stop remaining
+        if (stopsLeft <= 1 && stopsLeft >= 0 && !advancedSegmentsRef.current.has(-(currentSegmentIdx + 1))) {
+          advancedSegmentsRef.current.add(-(currentSegmentIdx + 1));
+          if (navigator.vibrate) navigator.vibrate(200);
+          showAlarmOverlay(L.getOffNext);
+        }
+
+        // Auto-advance: within 150m of arrival stop → move to next segment
+        const distToArr = distanceM(userPos.lat, userPos.lng, arrStop.lat, arrStop.lng);
+        if (distToArr < 150 && !advancedSegmentsRef.current.has(currentSegmentIdx)) {
+          advancedSegmentsRef.current.add(currentSegmentIdx);
+          if (currentSegmentIdx < segments.length - 1) {
+            setCurrentSegmentIdx((prev) => prev + 1);
+            setSegmentProgress(0);
+            setTransitStopsRemaining(null);
+            if (navigator.vibrate) navigator.vibrate(200);
+          }
+        }
+      }
+    }
+
+    // === TIERED DISTANCE ALERTS (final destination) ===
     const distToDest = distanceM(userPos.lat, userPos.lng, destLat, destLng);
 
     // 1km alert: vibrate + warning
     if (distToDest < 1000 && !alert1km) {
       setAlert1km(true);
-      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+      if (navigator.vibrate) navigator.vibrate(200);
       showAlarmOverlay(L.prepareGetOff);
     }
 
     // 500m alert: strong vibrate + big popup
     if (distToDest < 500 && !alert500m) {
       setAlert500m(true);
-      if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+      if (navigator.vibrate) navigator.vibrate(200);
       showAlarmOverlay(L.getOffNow);
 
       // Audio alert
@@ -754,10 +1044,10 @@ export default function Navigate({ user }: Props) {
       } catch { /* no audio */ }
     }
 
-    // 200m arrived: auto check-in + points
+    // 200m: "快到了" alert + auto check-in
     if (distToDest < 200 && !arrivedNear) {
       setArrivedNear(true);
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+      if (navigator.vibrate) navigator.vibrate(200);
 
       // Auto check-in
       if (id) {
@@ -765,9 +1055,19 @@ export default function Navigate({ user }: Props) {
         safetyArrived().catch(() => {});
       }
 
+      const almostMsg = lang === 'yue' ? '🔔 快到喇！目的地就喺附近'
+        : lang === 'en' ? '🔔 Almost there! Destination is nearby'
+        : '🔔 你快到了！目的地就在附近';
+      showAlarmOverlay(almostMsg);
+    }
+
+    // 50m: "已到达" alert with strong vibration
+    if (distToDest < 50 && !arrivedAt50m) {
+      setArrivedAt50m(true);
+      if (navigator.vibrate) navigator.vibrate(200);
       showAlarmOverlay(L.arrived);
     }
-  }, [userPos, transitData, routePoints, mode, alert1km, alert500m, arrivedNear, destLat, destLng]);
+  }, [userPos, transitData, routePoints, mode, segments, currentSegmentIdx, alert1km, alert500m, arrivedNear, arrivedAt50m, destLat, destLng]);
 
   const showAlarmOverlay = useCallback((message: string) => {
     setAlarmMessage(message);
@@ -833,12 +1133,23 @@ export default function Navigate({ user }: Props) {
         >
           ←
         </button>
-        <div className="text-center">
-          <div className="text-[36px] font-bold text-primary-700 leading-none">
-            {etaMin != null ? `~${etaMin}` : '--'}
-            <span className="text-[18px] ml-1 font-semibold">{L.minutes}</span>
+        <div className="text-center flex-1 mx-1">
+          <div className="flex items-baseline justify-center gap-2">
+            <div className="text-[34px] font-bold text-primary-700 leading-none">
+              {etaMin != null ? `~${etaMin}` : '--'}
+              <span className="text-[18px] ml-1 font-semibold">{L.minutes}</span>
+            </div>
+            {etaMin != null && (
+              <div className="text-[13px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-lg whitespace-nowrap">
+                {new Date(Date.now() + etaMin * 60000).toLocaleTimeString(
+                  lang === 'en' ? 'en-CA' : 'zh-CN',
+                  { hour: '2-digit', minute: '2-digit' },
+                )}
+                {lang === 'en' ? '' : '到达'}
+              </div>
+            )}
           </div>
-          <div className="text-[16px] text-gray-500 font-medium mt-0.5">{distanceRemaining || transitData?.distance || ''}</div>
+          <div className="text-[15px] text-gray-500 font-medium mt-0.5">{distanceRemaining || transitData?.distance || ''}</div>
         </div>
         {/* View toggle — map ↔ steps */}
         <button
@@ -850,56 +1161,248 @@ export default function Navigate({ user }: Props) {
         </button>
       </div>
 
-      {/* Transit summary bar (for transit mode) */}
-      {mode === 'transit' && transitData?.lines && transitData.lines.length > 0 && (
-        <div className="bg-blue-50 px-4 py-2 flex items-center gap-2 text-[16px]">
-          {transitData.lines.map((line, i) => (
-            <span key={i} className="bg-blue-600 text-white px-2 py-0.5 rounded-lg font-bold text-[15px]">
-              🚌 {line.bus}
-            </span>
-          ))}
-          {stopsInfo && stopsInfo.stopsLeft > 0 && (
-            <span className="ml-auto text-blue-700 font-bold">
-              {L.stopsRemaining(stopsInfo.stopsLeft)}
-            </span>
+      {/* ─── SEGMENT PROGRESS UI (transit mode) ─── */}
+      {mode === 'transit' && segments.length > 0 ? (() => {
+        const seg = segments[currentSegmentIdx];
+        const nextSeg = currentSegmentIdx < segments.length - 1 ? segments[currentSegmentIdx + 1] : null;
+        const isZhYue = lang === 'zh' || lang === 'yue';
+
+        return (
+          <div className="bg-white shadow-sm border-b border-gray-100">
+            {/* Segment header */}
+            <div className="px-4 pt-2.5 pb-1.5 flex items-center justify-between">
+              <span className="text-[13px] text-gray-400 font-medium">
+                {L.segOf(currentSegmentIdx + 1, segments.length)}
+              </span>
+              {/* Segment dots indicator */}
+              <div className="flex items-center gap-1.5">
+                {segments.map((_s, i) => (
+                  <div
+                    key={i}
+                    className={`rounded-full transition-all ${
+                      i < currentSegmentIdx
+                        ? 'w-3 h-3 bg-emerald-500'
+                        : i === currentSegmentIdx
+                          ? 'w-4 h-4 bg-blue-600 ring-2 ring-blue-200'
+                          : 'w-3 h-3 bg-gray-300'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="text-[13px] text-gray-400">
+                {seg.type === 'walking' ? '🚶' : seg.vehicleType === 'SUBWAY' ? '🚇' : '🚌'}
+              </span>
+            </div>
+
+            {seg.type === 'walking' ? (
+              /* ── Walking Segment ── */
+              <div className="px-4 pb-3">
+                {/* Start → End labels */}
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] text-gray-400">{L.yourLocation}</div>
+                    <div className="text-[17px] font-bold text-gray-700 leading-tight truncate">{seg.startName}</div>
+                  </div>
+                  <div className="text-gray-300 text-[20px] pt-3">→</div>
+                  <div className="flex-1 min-w-0 text-right">
+                    <div className="text-[13px] text-gray-400">
+                      {nextSeg ? (nextSeg.type === 'transit' ? (isZhYue ? '公交站' : 'Bus Stop') : (isZhYue ? '目的地' : 'Destination')) : (isZhYue ? '目的地' : 'Destination')}
+                    </div>
+                    <div className="text-[17px] font-bold text-blue-700 leading-tight truncate">{seg.endName}</div>
+                  </div>
+                </div>
+                {/* Progress bar */}
+                <div className="relative h-4 bg-gray-200 rounded-full overflow-visible">
+                  <div
+                    className="h-4 rounded-full transition-all duration-700"
+                    style={{
+                      width: `${Math.max(4, segmentProgress)}%`,
+                      background: segmentProgress >= 90
+                        ? 'linear-gradient(90deg, #047857, #10b981)'
+                        : 'linear-gradient(90deg, #2563eb, #3b82f6)',
+                    }}
+                  />
+                  {/* User position dot */}
+                  <div
+                    className="absolute top-1/2 -translate-y-1/2 w-6 h-6 bg-blue-600 rounded-full border-3 border-white shadow-md transition-all duration-700"
+                    style={{ left: `calc(${Math.max(4, segmentProgress)}% - 12px)` }}
+                  />
+                </div>
+                <div className="flex justify-between mt-1.5">
+                  <span className="text-[12px] text-gray-400">{seg.distance}</span>
+                  <span className="text-[12px] text-gray-400">{seg.duration}</span>
+                </div>
+              </div>
+            ) : (
+              /* ── Transit Segment ── */
+              <div className="px-4 pb-3">
+                {/* Line badge */}
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="bg-blue-600 text-white text-[18px] font-black px-3 py-1 rounded-xl">
+                    {seg.vehicleType === 'SUBWAY' ? '🚇' : '🚌'} {seg.lineName}
+                  </span>
+                  {seg.numStops > 0 && (
+                    <span className="text-[16px] text-gray-500">
+                      {isZhYue ? `共 ${seg.numStops} 站` : `${seg.numStops} stops`}
+                    </span>
+                  )}
+                  {transitStopsRemaining !== null && transitStopsRemaining > 0 && (
+                    <span className="ml-auto text-[17px] font-bold text-blue-700">
+                      {L.stopsLeft(transitStopsRemaining)}
+                    </span>
+                  )}
+                  {transitStopsRemaining === 0 && (
+                    <span className="ml-auto text-[17px] font-bold text-blue-700">
+                      {isZhYue ? '准备下车' : 'Get off soon'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Stop list */}
+                <div className="relative">
+                  {/* Vertical line connecting stops */}
+                  <div className="absolute left-[15px] top-5 bottom-5 w-0.5 bg-gray-200" />
+
+                  {/* Departure stop */}
+                  <div className="flex items-center gap-3 mb-2 relative">
+                    <div className="w-8 h-8 rounded-full bg-emerald-500 border-2 border-white shadow flex items-center justify-center text-white text-[14px] font-bold shrink-0 z-10">✓</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[20px] font-black text-gray-900 leading-snug">{seg.departureStop.name || (isZhYue ? '上车站' : 'Boarding Stop')}</div>
+                      <div className="text-[13px] text-emerald-600 font-medium">{L.boardedAt}</div>
+                    </div>
+                  </div>
+
+                  {/* Intermediate stops visualization */}
+                  {seg.numStops > 1 && (() => {
+                    const stopsLeft = transitStopsRemaining ?? seg.numStops;
+                    const stopsFromDep = seg.numStops - stopsLeft;
+                    // Show up to 3 dots in the middle to represent intermediate stops
+                    const midCount = Math.min(seg.numStops - 1, 4);
+                    return (
+                      <div className="ml-3 my-1 space-y-1">
+                        {Array.from({ length: midCount }).map((_, i) => {
+                          const stopIndex = i + 1; // 1-based from departure
+                          const isPassed = stopIndex <= stopsFromDep;
+                          const isCurrent = stopIndex === stopsFromDep + 1 && stopsLeft > 1;
+                          return (
+                            <div key={i} className="flex items-center gap-3 relative">
+                              <div className={`w-5 h-5 rounded-full border-2 shrink-0 z-10 flex items-center justify-center ${
+                                isPassed
+                                  ? 'bg-emerald-400 border-emerald-500'
+                                  : isCurrent
+                                    ? 'bg-blue-500 border-blue-600 ring-2 ring-blue-200'
+                                    : 'bg-white border-gray-300'
+                              }`}>
+                                {isPassed && <span className="text-white text-[10px]">✓</span>}
+                              </div>
+                              {isCurrent ? (
+                                <span className="text-[17px] font-bold text-blue-700">
+                                  ← {isZhYue ? '你在这里' : "You're here"}
+                                </span>
+                              ) : isPassed ? (
+                                <span className="text-[15px] text-gray-400 line-through">
+                                  {isZhYue ? `第 ${stopIndex} 站` : `Stop ${stopIndex}`}
+                                </span>
+                              ) : (
+                                <span className="text-[15px] text-gray-400">
+                                  {isZhYue ? `第 ${stopIndex} 站` : `Stop ${stopIndex}`}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {seg.numStops > midCount + 1 && (
+                          <div className="flex items-center gap-3 ml-1">
+                            <span className="text-gray-300 text-[20px] leading-none">···</span>
+                            <span className="text-[14px] text-gray-400">
+                              {isZhYue ? `共 ${seg.numStops - midCount - 1} 站未显示` : `${seg.numStops - midCount - 1} more stops`}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Arrival stop */}
+                  <div className={`flex items-center gap-3 mt-2 relative ${
+                    transitStopsRemaining === 1 ? 'animate-pulse' : ''
+                  }`}>
+                    <div className={`w-8 h-8 rounded-full border-2 border-white shadow flex items-center justify-center text-white text-[16px] font-bold shrink-0 z-10 ${
+                      transitStopsRemaining === 0 ? 'bg-emerald-500' : transitStopsRemaining === 1 ? 'bg-blue-500' : 'bg-blue-400'
+                    }`}>
+                      {transitStopsRemaining === 0 ? '✓' : '!'}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[20px] font-black text-gray-900 leading-snug">{seg.arrivalStop.name || (isZhYue ? '下车站' : 'Alighting Stop')}</div>
+                      <div className={`text-[13px] font-bold ${transitStopsRemaining === 1 ? 'text-blue-700' : 'text-gray-500'}`}>
+                        {transitStopsRemaining === 1
+                          ? L.getOffNext
+                          : transitStopsRemaining === 0
+                            ? (isZhYue ? '准备下车哦' : 'Get ready to exit')
+                            : L.alightAt}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Next segment preview */}
+            {nextSeg && (
+              <div className="px-4 py-2 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
+                <span className="text-[13px] text-gray-400">{L.nextSeg}:</span>
+                <span className="text-[14px] font-semibold text-gray-600">
+                  {nextSeg.type === 'walking'
+                    ? `🚶 ${L.walkSegLabel(nextSeg.endName)}`
+                    : `${nextSeg.vehicleType === 'SUBWAY' ? '🚇' : '🚌'} ${L.transitSegLabel(nextSeg.lineName)}`}
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      })() : (
+        /* ─── NON-TRANSIT / FALLBACK PROGRESS BAR ─── */
+        <div className="bg-white px-4 py-2.5 border-b border-gray-100 shadow-sm">
+          {stepsToShow.length > 0 && stepsToShow[currentStepIdx] && (
+            <div className="bg-blue-700 text-white px-3 py-2 rounded-xl mb-2">
+              <div className="text-[16px] font-bold leading-snug">
+                {stepsToShow[currentStepIdx].icon} {stepsToShow[currentStepIdx].instruction}
+              </div>
+            </div>
           )}
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[13px] text-gray-500 font-medium">
+              {lang === 'zh' || lang === 'yue' ? '行程进度' : 'Progress'}
+            </span>
+            <span className="text-[13px] font-bold text-emerald-600">{progressPercent}%</span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+            <div
+              className="h-3 rounded-full transition-all duration-700"
+              style={{
+                width: `${progressPercent}%`,
+                background: arrivedNear
+                  ? 'linear-gradient(90deg, #047857, #10b981)'
+                  : alert500m
+                    ? 'linear-gradient(90deg, #d97706, #f59e0b)'
+                    : 'linear-gradient(90deg, #2563eb, #3b82f6)',
+              }}
+            />
+          </div>
+          <div className="flex justify-between mt-1">
+            <span className="text-[12px] text-gray-400">
+              {lang === 'zh' || lang === 'yue' ? '出发' : 'Start'}
+            </span>
+            <span className="text-[12px] text-gray-400">
+              {lang === 'zh' || lang === 'yue' ? '目的地 🎯' : 'Destination 🎯'}
+            </span>
+          </div>
         </div>
       )}
 
-      {/* ─── PROGRESS BAR ─── */}
-      <div className="bg-white px-4 py-2.5 border-b border-gray-100 shadow-sm">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[13px] text-gray-500 font-medium">
-            {lang === 'zh' || lang === 'yue' ? '行程进度' : 'Progress'}
-          </span>
-          <span className="text-[13px] font-bold text-emerald-600">{progressPercent}%</span>
-        </div>
-        <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
-          <div
-            className="h-3 rounded-full transition-all duration-700"
-            style={{
-              width: `${progressPercent}%`,
-              background: arrivedNear
-                ? 'linear-gradient(90deg, #047857, #10b981)'
-                : alert500m
-                  ? 'linear-gradient(90deg, #d97706, #f59e0b)'
-                  : 'linear-gradient(90deg, #2563eb, #3b82f6)',
-            }}
-          />
-        </div>
-        <div className="flex justify-between mt-1">
-          <span className="text-[12px] text-gray-400">
-            {lang === 'zh' || lang === 'yue' ? '出发' : 'Start'}
-          </span>
-          <span className="text-[12px] text-gray-400">
-            {lang === 'zh' || lang === 'yue' ? '目的地 🎯' : 'Destination 🎯'}
-          </span>
-        </div>
-      </div>
-
       {/* ─── 你快到了 BANNER ─── */}
       {arrivedNear && (
-        <div className="bg-emerald-600 text-white px-4 py-3 flex items-center gap-3 animate-pulse">
+        <div className="bg-emerald-600 text-white px-4 py-3 flex items-center gap-3">
           <span className="text-[28px]">✅</span>
           <div>
             <div className="text-[20px] font-black">
@@ -921,12 +1424,15 @@ export default function Navigate({ user }: Props) {
           mapsApiKey ? (
             <APIProvider apiKey={mapsApiKey}>
               <Map
-                center={mapCenter}
+                defaultCenter={mapCenter}
                 zoom={16}
                 mapId="nav-map"
                 style={{ width: '100%', height: '100%' }}
                 disableDefaultUI
               >
+                {/* Auto-follow user GPS position */}
+                {userPos && <MapAutoFollow position={userPos} />}
+
                 {/* Route polyline — blue line, clearly visible */}
                 {routePoints.length > 1 && <RoutePolyline path={routePoints} />}
 
@@ -982,19 +1488,28 @@ export default function Navigate({ user }: Props) {
               )}
             </div>
 
-            {/* Steps */}
-            <div className="space-y-3">
+            {/* Steps — visual stepper timeline */}
+            <div>
               {stepsToShow.map((step, i) => (
-                <div
-                  key={i}
-                  className={`bg-white rounded-2xl p-5 shadow-sm border-2 transition-colors ${
-                    i === currentStepIdx ? 'border-primary-500 bg-primary-50' : 'border-transparent'
-                  }`}
-                >
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 bg-primary-100 rounded-full flex items-center justify-center text-[24px] shrink-0">
-                      {step.icon}
+                <div key={i} className="flex gap-3">
+                  {/* Timeline indicator */}
+                  <div className="flex flex-col items-center pt-5">
+                    <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-[18px] shrink-0 ${
+                      i < currentStepIdx
+                        ? 'bg-emerald-100 border-emerald-500'
+                        : i === currentStepIdx
+                          ? 'bg-blue-100 border-blue-600 ring-2 ring-blue-200'
+                          : 'bg-gray-100 border-gray-300'
+                    }`}>
+                      {i < currentStepIdx ? '✅' : step.icon}
                     </div>
+                    <div className={`w-0.5 flex-1 mt-1 min-h-[24px] ${i < currentStepIdx ? 'bg-emerald-400' : 'bg-gray-200'}`} />
+                  </div>
+
+                  {/* Step card */}
+                  <div className={`flex-1 mb-3 bg-white rounded-2xl p-4 shadow-sm border-2 transition-colors ${
+                    i === currentStepIdx ? 'border-blue-500 bg-blue-50' : 'border-transparent'
+                  } ${i < currentStepIdx ? 'opacity-60' : ''}`}>
                     <div className="flex-1 min-w-0">
                       <div className="text-[14px] text-gray-400 mb-1">
                         {L.step}{step.stepNumber}{lang === 'zh' || lang === 'yue' ? '步' : ''}: {step.icon === '🚶' ? L.walkTo : step.icon === '🚌' ? L.ride : L.ride}
@@ -1036,12 +1551,21 @@ export default function Navigate({ user }: Props) {
                 </div>
               ))}
 
-              {/* Final destination card */}
-              <div className="bg-primary-600 rounded-2xl p-5 text-white text-center">
-                <div className="text-[28px] mb-1">🎯</div>
-                <div className="text-[22px] font-bold">{L.arrived.replace('✅ ', '')}</div>
-                <div className="text-[16px] opacity-80 mt-1">
-                  {activity?.venue?.nameZh || activity?.venue?.name || L.destination}
+              {/* Final destination */}
+              <div className="flex gap-3">
+                <div className="flex flex-col items-center pt-5">
+                  <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-[18px] shrink-0 ${
+                    arrivedNear || arrivedAt50m ? 'bg-emerald-100 border-emerald-500' : 'bg-blue-100 border-blue-400'
+                  }`}>
+                    🎯
+                  </div>
+                </div>
+                <div className="flex-1 mb-3 bg-primary-600 rounded-2xl p-5 text-white text-center">
+                  <div className="text-[28px] mb-1">🎯</div>
+                  <div className="text-[22px] font-bold">{L.arrived.replace('✅ ', '')}</div>
+                  <div className="text-[16px] opacity-80 mt-1">
+                    {activity?.venue?.nameZh || activity?.venue?.name || L.destination}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1089,8 +1613,8 @@ export default function Navigate({ user }: Props) {
         <div className="px-4 pb-3">
           <button
             onClick={handleSos}
-            className="w-full bg-red-600 text-white text-[22px] font-bold py-4 rounded-2xl active:bg-red-700 transition-colors shadow-lg flex items-center justify-center gap-2"
-            style={{ minHeight: 60 }}
+            className="w-full text-white text-[22px] font-bold py-4 rounded-2xl transition-colors shadow-lg flex items-center justify-center gap-2"
+            style={{ backgroundColor: '#EF5350', minHeight: 60 }}
           >
             {L.imLost}
           </button>
@@ -1100,11 +1624,11 @@ export default function Navigate({ user }: Props) {
       {/* ============== ALARM OVERLAY ============== */}
       {showAlarm && (
         <div
-          className="fixed inset-0 z-[200] bg-red-600/95 flex flex-col items-center justify-center p-8"
+          className="fixed inset-0 z-[200] bg-blue-700/90 flex flex-col items-center justify-center p-8 alarm-slide-in"
           onClick={() => setShowAlarm(false)}
         >
-          <div className="text-[72px] mb-6 animate-bounce">🔔</div>
-          <h2 className="text-white text-[36px] font-bold text-center mb-6 leading-tight">
+          <div className="text-[72px] mb-6">🔔</div>
+          <h2 className="text-white text-[34px] font-bold text-center mb-6 leading-tight">
             {alarmMessage}
           </h2>
           {stopsInfo && stopsInfo.stopsLeft > 0 && (
@@ -1114,7 +1638,7 @@ export default function Navigate({ user }: Props) {
           )}
           <button
             onClick={() => setShowAlarm(false)}
-            className="bg-white text-red-600 text-[26px] font-bold px-14 py-5 rounded-2xl shadow-xl mt-4"
+            className="bg-white text-blue-700 text-[26px] font-bold px-14 py-5 rounded-2xl shadow-xl mt-4"
             style={{ minHeight: 64 }}
           >
             {lang === 'zh' || lang === 'yue' ? '我知道了' : 'Got it'}

@@ -455,3 +455,29 @@ model: qwen2.5:14b
 8. 更新impact-log.md（社会影响）
 9. 更新innovation-log.md（技术创新）
 ```
+
+---
+
+## gstack
+
+用 /browse 进行所有网页浏览，不使用 mcp__claude-in-chrome__* 工具。
+
+可用技能：
+/office-hours, /plan-ceo-review, /plan-eng-review, /plan-design-review,
+/design-consultation, /review, /ship, /land-and-deploy, /canary, /benchmark,
+/browse, /qa, /qa-only, /design-review, /setup-browser-cookies, /setup-deploy,
+/retro, /investigate, /document-release, /codex, /cso, /autoplan, /careful,
+/freeze, /guard, /unfreeze, /gstack-upgrade
+
+如果技能不工作，运行：`cd ~/.claude/skills/gstack && ./setup`
+
+技能说明：
+- /office-hours — 产品想法头脑风暴，YC式逼问，挑战前提假设
+- /plan-ceo-review — CEO视角审查计划，找到10星产品
+- /plan-eng-review — 工程经理审查：架构、数据流、测试矩阵
+- /review — Staff工程师代码审查，找生产级bug
+- /qa — QA负责人：真实浏览器测试，找bug修bug
+- /ship — 发布工程师：跑测试、推代码、开PR
+- /cso — 首席安全官：OWASP Top 10 + STRIDE威胁模型
+- /investigate — 系统性root cause调试
+- /retro — 周回顾：提交统计、测试健康度

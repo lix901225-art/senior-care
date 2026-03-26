@@ -95,14 +95,18 @@
     "freshnessDays": "{{days}}日前已確認",
     "cancelled": "活動已取消",
     "navigateHere2": "導航去呢度",
-    "goHome": "返屋企",
+    "goHome": "導航返屋企",
     "cycling": "踩單車",
     "phoneScriptFull": "你好，我想報名參加{{name}}，\n時間係{{date}} {{time}}，\n請問仲有無名額？",
     "directAttend": "直接去就得",
     "directAttendSub": "唔使提前報名，到場參加就得",
     "callNow": "即刻打電話",
     "onlineRegButton": "撳嚟去報名頁面",
-    "inPersonRegText": "請到現場報名"
+    "inPersonRegText": "請到現場報名",
+    "timeTbd": "時間待定",
+    "allDay": "全日",
+    "activityTime": "活動時間",
+    "everyWeekAt": "每周{{days}} {{time}}"
   },
   "activities": {
     "allRegions": "全部地區",
@@ -191,9 +195,13 @@
   },
   "nav": {
     "home": "主頁",
+    "nearby": "附近",
+    "recommended": "推薦",
     "activities": "活動",
     "entertainment": "娛樂",
-    "profile": "我嘅"
+    "profile": "我嘅",
+    "sos": "緊急",
+    "goHome": "返屋企"
   },
   "regions": {
     "Vancouver": "溫哥華",

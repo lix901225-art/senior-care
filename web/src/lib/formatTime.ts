@@ -131,6 +131,37 @@ export function getVancouverDateParts(date: Date = new Date()): { year: number; 
   };
 }
 
+const WEEKDAY_MAP_ZH: Record<string, string> = {
+  Sun: '周日', Mon: '周一', Tue: '周二', Wed: '周三',
+  Thu: '周四', Fri: '周五', Sat: '周六',
+};
+
+/**
+ * Format full date with weekday in Vancouver timezone.
+ * zh: "3月25日 周二"   en: "Tue, Mar 25"
+ */
+export function formatActivityFullDate(isoString: string, locale: string = 'zh'): string {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: VANCOUVER_TZ,
+    month: 'numeric',
+    day: 'numeric',
+    weekday: 'short',
+  }).formatToParts(d);
+
+  const month = parseInt(parts.find(p => p.type === 'month')?.value || '1', 10);
+  const day = parseInt(parts.find(p => p.type === 'day')?.value || '1', 10);
+  const weekday = parts.find(p => p.type === 'weekday')?.value || '';
+
+  if (locale === 'en') {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${weekday}, ${months[month - 1]} ${day}`;
+  }
+  const weekdayZh = WEEKDAY_MAP_ZH[weekday] || weekday;
+  return `${month}月${day}日 ${weekdayZh}`;
+}
+
 // Convert English day names to localized display
 const DAY_MAP_ZH: Record<string, string> = {
   monday: '周一', tuesday: '周二', wednesday: '周三',

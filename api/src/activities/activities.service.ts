@@ -1175,18 +1175,39 @@ ID|一句话推荐理由
           const durationMin = Math.round(leg.duration.value / 60);
           const distanceKm = Math.round(leg.distance.value / 100) / 10;
 
-          const steps = leg.steps.map((step: any) => ({
-            instruction: step.html_instructions?.replace(/<[^>]*>/g, '') || '',
-            distance: step.distance?.text || '',
-            duration: step.duration?.text || '',
-            durationSec: step.duration?.value || 0,
-            startLat: step.start_location?.lat,
-            startLng: step.start_location?.lng,
-            endLat: step.end_location?.lat,
-            endLng: step.end_location?.lng,
-            polyline: step.polyline?.points || '',
-            travelMode: step.travel_mode || '',
-          }));
+          const steps = leg.steps.map((step: any) => {
+            const base: any = {
+              instruction: step.html_instructions?.replace(/<[^>]*>/g, '') || '',
+              distance: step.distance?.text || '',
+              duration: step.duration?.text || '',
+              durationSec: step.duration?.value || 0,
+              startLat: step.start_location?.lat,
+              startLng: step.start_location?.lng,
+              endLat: step.end_location?.lat,
+              endLng: step.end_location?.lng,
+              polyline: step.polyline?.points || '',
+              travelMode: step.travel_mode || '',
+            };
+            if (step.transit_details) {
+              const td = step.transit_details;
+              base.transitDetails = {
+                lineName: td.line?.short_name || td.line?.name || '',
+                vehicleType: td.line?.vehicle?.type || 'BUS',
+                departureStop: {
+                  name: td.departure_stop?.name || '',
+                  lat: td.departure_stop?.location?.lat || 0,
+                  lng: td.departure_stop?.location?.lng || 0,
+                },
+                arrivalStop: {
+                  name: td.arrival_stop?.name || '',
+                  lat: td.arrival_stop?.location?.lat || 0,
+                  lng: td.arrival_stop?.location?.lng || 0,
+                },
+                numStops: td.num_stops || 0,
+              };
+            }
+            return base;
+          });
 
           // Overall route polyline
           const polyline = route.overview_polyline?.points || '';

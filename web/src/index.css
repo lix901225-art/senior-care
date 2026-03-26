@@ -38,6 +38,15 @@
 
 * { -webkit-tap-highlight-color: transparent; }
 
+/* ─── Navigate alarm overlay slide-in ─────────────── */
+@keyframes alarmSlideIn {
+  from { transform: translateY(-30px); opacity: 0; }
+  to   { transform: translateY(0);     opacity: 1; }
+}
+.alarm-slide-in {
+  animation: alarmSlideIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;

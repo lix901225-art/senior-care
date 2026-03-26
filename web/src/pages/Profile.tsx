@@ -8,13 +8,11 @@ import Toast from '../components/Toast';
 import VoiceInput from '../components/VoiceInput';
 
 const LANGUAGES = [
-  { code: 'zh', flag: '🇨🇳', label: '中文（简体）' },
-  { code: 'en', flag: '🇬🇧', label: 'English' },
-  { code: 'yue', flag: '🇭🇰', label: '粵語（繁體）' },
-  { code: 'pa', flag: '🇮🇳', label: 'ਪੰਜਾਬੀ' },
-  { code: 'tl', flag: '🇵🇭', label: 'Filipino' },
-  { code: 'ko', flag: '🇰🇷', label: '한국어' },
-  { code: 'vi', flag: '🇻🇳', label: 'Tiếng Việt' },
+  { code: 'zh', flag: '🇨🇳', label: '中文（简体）', beta: false },
+  { code: 'en', flag: '🇬🇧', label: 'English', beta: false },
+  { code: 'yue', flag: '🇭🇰', label: '粵語（繁體）Beta', beta: true },
+  { code: 'pa', flag: '🇮🇳', label: 'ਪੰਜਾਬੀ Beta', beta: true },
+  { code: 'tl', flag: '🇵🇭', label: 'Filipino Beta', beta: true },
 ];
 
 const REGIONS = ['Vancouver', 'Richmond', 'Burnaby', 'Surrey', 'Coquitlam', 'North Vancouver', 'Other'];
@@ -28,7 +26,7 @@ interface Props {
 export default function Profile({ user, onUserUpdate, onLogout }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language === 'zh' || i18n.language === 'yue';
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
   const [address, setAddress] = useState(user.homeAddress || '');
   const [savingAddress, setSavingAddress] = useState(false);

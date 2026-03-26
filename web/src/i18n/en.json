@@ -95,14 +95,18 @@
     "freshnessDays": "Verified {{days}}d ago",
     "cancelled": "Activity Cancelled",
     "navigateHere2": "Navigate Here",
-    "goHome": "Go Home",
+    "goHome": "Navigate Home",
     "cycling": "Cycling",
     "phoneScriptFull": "Hello, I'd like to register for {{name}},\nscheduled for {{date}} at {{time}},\nare there still spots available?",
     "directAttend": "Just show up",
     "directAttendSub": "No registration needed, just attend",
     "callNow": "Call Now",
     "onlineRegButton": "Go to Registration Page",
-    "inPersonRegText": "Register in person at the venue"
+    "inPersonRegText": "Register in person at the venue",
+    "timeTbd": "Time TBD",
+    "allDay": "All Day",
+    "activityTime": "When",
+    "everyWeekAt": "Every {{days}} at {{time}}"
   },
   "activities": {
     "allRegions": "All Regions",
@@ -190,9 +194,13 @@
   },
   "nav": {
     "home": "Home",
+    "nearby": "Nearby",
+    "recommended": "For You",
     "activities": "Activities",
     "entertainment": "Fun",
-    "profile": "Me"
+    "profile": "Me",
+    "sos": "SOS",
+    "goHome": "Go Home"
   },
   "regions": {
     "Vancouver": "Vancouver",
